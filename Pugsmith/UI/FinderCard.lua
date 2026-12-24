@@ -128,7 +128,7 @@ function FinderCard.refresh()
   list:setKind(listing and "quiet" or "primary")
   list:ClearAllPoints()
   if listing then
-    list:SetPoint("BOTTOMLEFT", 2, PAD)
+    list:SetPoint("BOTTOMLEFT", PAD, PAD)
   else
     list:SetPoint("BOTTOMRIGHT", -PAD, PAD)
   end

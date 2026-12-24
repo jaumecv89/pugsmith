@@ -42,6 +42,22 @@ describe("addon", function()
     end
   end)
 
+  it("keeps a control lit while the mouse is on it, whatever paints it again", function()
+    local button = ns.Widgets.button(_G.UIParent, "Go", "ghost")
+    local function edge()
+      return button.regions[#button.regions - 1].tint
+    end
+    local rest = edge()[4]
+    button.scripts.OnEnter(button)
+    local lit = edge()[4]
+    assert.is_true(lit > rest)
+    button:setKind("ghost")
+    button:setText("Go on")
+    assert.are.equal(lit, edge()[4])
+    button.scripts.OnLeave(button)
+    assert.are.equal(rest, edge()[4])
+  end)
+
   it("moves a list by its bar", function()
     local seen = {}
     local list = ns.Widgets.list(_G.UIParent, 20, function() end, function(_, item, index)

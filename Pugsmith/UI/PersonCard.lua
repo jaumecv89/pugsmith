@@ -14,7 +14,7 @@ local BUBBLE_GAP = 8
 local card, content, nobody, icon, name, detail, state
 local invite, ask, dismiss, never
 local note, noteText, talk, silence, input
-local memory, good, missed
+local memory, good, missed, close
 local bubbles = {}
 local current
 local older = 0
@@ -144,7 +144,7 @@ local function layBubble(index, message)
   local width = math.min(BUBBLE, math.ceil(frame.text:GetStringWidth()) + 2)
   frame.text:SetWidth(width)
   frame:SetSize(width + 24, math.ceil(frame.text:GetStringHeight()) + 16)
-  frame.fill:setColor(message.mine and c().zoneDim or c().hover)
+  frame.fill:setColor(message.mine and c().zoneDim or c().bubble)
   frame.clock = date("%H:%M", message.at)
   frame.time:SetText(frame.clock)
   frame.time:ClearAllPoints()
@@ -193,11 +193,12 @@ local function say(text)
   return ns.Recruiter.say(current, text, player)
 end
 
-local function markButton(text, mark, help)
+local function markButton(text, mark, tone, help)
   local chip = ns.Widgets.chip(content, text, function()
     local who = PersonCard.describe(current)
     ns.Players.mark(current, mark, { name = who.name, class = who.class, kind = who.roles[1] })
   end)
+  chip.tone = tone
   ns.Widgets.tip(chip, help)
   return chip
 end
@@ -207,12 +208,16 @@ local function buildHead()
   icon:SetPoint("TOPLEFT", PAD, -PAD)
   name = ns.Widgets.label(content, 19, c().ink, "display")
   name:SetPoint("TOPLEFT", 74, -19)
-  name:SetWidth(310)
+  name:SetWidth(290)
   detail = ns.Widgets.label(content, 12, c().mute, "medium")
   detail:SetPoint("TOPLEFT", 74, -45)
   detail:SetWidth(WIDTH - 74 - PAD)
   state = ns.Widgets.badge(content)
-  state:SetPoint("TOPRIGHT", -PAD, -20)
+  close = ns.Widgets.closeButton(content, function()
+    ns.RecruitTab.choose(nil)
+  end)
+  close:SetPoint("TOPRIGHT", -10, -12)
+  ns.Widgets.tip(close, L["Back to the whole list"])
 
   invite = ns.Widgets.button(content, L["Invite"], "primary", function()
     PersonCard.invite({ key = current })
@@ -224,7 +229,7 @@ local function buildHead()
   never = ns.Widgets.button(content, L["Never invite"], "quiet", function()
     ns.Recruiter.avoid(current, name:GetText())
   end)
-  never:SetPoint("TOPRIGHT", -4, -78)
+  never:SetPoint("TOPRIGHT", -PAD, -78)
   ns.Widgets.tip(never, L["Never invites nor answers them again. Undo it in Settings."])
   dismiss = ns.Widgets.button(content, L["Dismiss"], "quiet", function()
     ns.Recruiter.dismiss(current)
@@ -238,10 +243,11 @@ local function buildHead()
   missed = markButton(
     L["No-show"],
     "missed",
+    "warn",
     L["Said they would come and did not. The autopilot never invites them by itself."]
   )
   missed:SetPoint("TOPRIGHT", -PAD, -130)
-  good = markButton(L["Good player"], "good", L["Goes first in the Group Finder list."])
+  good = markButton(L["Good player"], "good", "good", L["Goes first in the Group Finder list."])
   good:SetPoint("RIGHT", missed, "LEFT", -6, 0)
 end
 
@@ -273,7 +279,7 @@ function PersonCard.build(parent, x, height)
   talk:EnableMouseWheel(true)
   talk:SetScript("OnMouseWheel", function(_, delta)
     older = older + delta
-    PersonCard.show(current)
+    PersonCard.show(current, close:IsShown())
   end)
   silence = ns.Widgets.label(talk, 13, c().dim)
   silence:SetPoint("TOPLEFT")
@@ -334,7 +340,12 @@ end
 
 ---Shows somebody, or nobody.
 ---@param key string|nil
-function PersonCard.show(key)
+---@param closable boolean|nil the list behind takes the whole window when the card is closed
+function PersonCard.show(key, closable)
+  card:SetShown(key ~= nil or not closable)
+  close:SetShown(closable == true)
+  state:ClearAllPoints()
+  state:SetPoint("TOPRIGHT", closable and -46 or -PAD, closable and -17 or -20)
   if key ~= current then
     current, older = key, 0
     input.box:ClearFocus()

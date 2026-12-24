@@ -16,7 +16,7 @@ local steps
 local viewTabs, list, empty, sessionButton, exportButton
 local reserveList
 local view = "drops"
-local confirmEnd = false
+local confirmEnd, confirmClear = false, false
 
 local function c()
   return ns.Theme.colors
@@ -136,7 +136,21 @@ local function buildSoftres(parent)
   softDetail:SetSpacing(3)
   importButton = ns.Widgets.button(card, L["Import from softres.it"], "primary", LootTab.openImport)
   importButton:SetPoint("TOPLEFT", 16, -132)
-  clearButton = ns.Widgets.button(card, L["Clear"], "quiet", ns.LootMaster.clearSoftres)
+  clearButton = ns.Widgets.button(card, L["Clear"], "quiet", function()
+    if confirmClear then
+      confirmClear = false
+      ns.LootMaster.clearSoftres()
+    else
+      confirmClear = true
+      LootTab.refresh()
+    end
+  end)
+  clearButton:HookScript("OnLeave", function()
+    if confirmClear then
+      confirmClear = false
+      LootTab.refresh()
+    end
+  end)
   clearButton:SetPoint("LEFT", importButton, "RIGHT", 6, 0)
   buildSteps(card)
   missingTitle = ns.Widgets.heading(card, "")
@@ -144,7 +158,7 @@ local function buildSoftres(parent)
   remindButton = ns.Widgets.button(card, L["Remind them"], "ghost", function()
     print(string.format(L["%s: %d reminders sent."], ns.BRAND, ns.LootMaster.remind()))
   end)
-  remindButton:SetPoint("TOPRIGHT", -14, -178)
+  remindButton:SetPoint("TOPRIGHT", -16, -178)
   missingList = ns.Widgets.list(card, ROW_NAME, buildMissingRow, paintMissingRow)
   missingList:SetPoint("TOPLEFT", 8, -216)
   missingList:SetSize(LEFT - 16, 346)
@@ -170,7 +184,6 @@ end
 local KIND_TONE = { SR = "SR", MS = "MS", OS = "OS" }
 
 local function buildDropRow(row)
-  ns.Widgets.hoverRow(row)
   row.icon = ns.Widgets.itemIcon(row, 38)
   row.icon:SetPoint("LEFT", 10, 0)
   row.name = ns.Widgets.label(row, 14, c().ink, "strong")
@@ -197,6 +210,7 @@ local function buildDropRow(row)
   row.winner = ns.Widgets.label(row, 14, c().ink, "strong")
   row.winner:SetPoint("LEFT", 400, 0)
   row.winner:SetWidth(120)
+  ns.Widgets.hoverRow(row, { row.icon, row.roll, row.give, row.undo })
 end
 
 local function paintDrop(row, drop)
@@ -261,7 +275,6 @@ local function paintDrop(row, drop)
 end
 
 local function buildReserveRow(row)
-  ns.Widgets.hoverRow(row)
   row.icon = ns.Widgets.itemIcon(row, 34)
   row.icon:SetPoint("LEFT", 10, 0)
   row.name = ns.Widgets.label(row, 14, c().ink, "strong")
@@ -272,6 +285,7 @@ local function buildReserveRow(row)
   row.holders:SetWidth(310)
   row.badge = ns.Widgets.badge(row)
   row.badge:SetPoint("LEFT", 318, 0)
+  ns.Widgets.hoverRow(row, { row.icon })
 end
 
 local function paintReserve(row, entry)
@@ -317,7 +331,13 @@ local function buildDrops(parent)
     confirmEnd = false
     LootTab.refresh()
   end)
-  sessionButton:SetPoint("TOPRIGHT", -14, -13)
+  sessionButton:HookScript("OnLeave", function()
+    if confirmEnd then
+      confirmEnd = false
+      LootTab.refresh()
+    end
+  end)
+  sessionButton:SetPoint("TOPRIGHT", -12, -13)
   exportButton = ns.Widgets.button(card, L["Export"], "quiet", function()
     ns.Dialog.open({
       title = L["Export"],
@@ -373,6 +393,7 @@ local function refreshSoftres()
   importButton:setText(softres and L["Import again"] or L["Import from softres.it"])
   importButton:setKind(softres and "ghost" or "primary")
   clearButton:SetShown(softres ~= nil)
+  clearButton:setText(confirmClear and L["Clear the list?"] or L["Clear"])
   remindButton:SetShown(current ~= nil and #current.missing > 0)
   missingTitle:SetShown(softres ~= nil)
   missingList:SetShown(softres ~= nil)

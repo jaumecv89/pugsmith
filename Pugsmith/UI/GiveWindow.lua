@@ -130,7 +130,7 @@ local function build()
   local remove = ns.Widgets.button(window, L["Take off"], "quiet", function()
     ns.LootMaster.remove(dropId)
   end)
-  remove:SetPoint("TOPRIGHT", -8, -68)
+  remove:SetPoint("TOPRIGHT", -18, -73)
   ns.Widgets.tip(remove, L["Added by mistake: takes it off the list."])
   search =
     ns.Widgets.input(window, WIDTH - 36, { placeholder = L["Find a raider"], onType = paint })
@@ -148,7 +148,7 @@ local function build()
   local disenchant = ns.Widgets.button(window, L["Disenchant"], "quiet", function()
     ns.LootMaster.disenchant(dropId)
   end)
-  disenchant:SetPoint("BOTTOMLEFT", 8, 18)
+  disenchant:SetPoint("BOTTOMLEFT", 18, 18)
 end
 
 ---@param id number the drop to give

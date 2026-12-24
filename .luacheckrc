@@ -61,7 +61,7 @@ read_globals = {
   "GetTime",
   "HandleModifiedItemClick",
   "HideUIPanel",
-  "InCombatLockdown",
+  "GetCurrentKeyBoardFocus", "InCombatLockdown",
   "IsAltKeyDown",
   "IsInGroup",
   "IsInRaid",

@@ -147,7 +147,7 @@ local function buildEditor(parent)
     PugsmithDB.templates[selected] = nil
     MessagesTab.refresh()
   end)
-  restore:SetPoint("BOTTOMRIGHT", -14, 14)
+  restore:SetPoint("BOTTOMRIGHT", -18, 16)
   local label = ns.Widgets.heading(card, L["Language of the messages"])
   label:SetPoint("BOTTOMLEFT", 18, 24)
   local previous = label

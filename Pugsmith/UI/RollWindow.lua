@@ -18,7 +18,6 @@ local function c()
 end
 
 local function buildRow(row)
-  ns.Widgets.hoverRow(row)
   row.place = ns.Widgets.label(row, 12, c().dim, "medium")
   row.place:SetPoint("LEFT", 10, 0)
   row.icon = ns.Widgets.classIcon(row, 24)
@@ -37,6 +36,7 @@ local function buildRow(row)
     ns.LootMaster.award(round.drop.id, row.roll.key, row.roll.kind, row.roll.value)
   end)
   row.give:SetPoint("RIGHT", -6, 0)
+  ns.Widgets.hoverRow(row, { row.give })
 end
 
 local function paintRow(row, roll, index)
@@ -96,7 +96,7 @@ local function build()
   open = ns.Widgets.button(window, L["Open to everybody"], "quiet", function()
     ns.LootMaster.roll(ns.LootMaster.round().drop.id, true)
   end)
-  open:SetPoint("BOTTOMLEFT", 10, 18)
+  open:SetPoint("BOTTOMLEFT", 18, 18)
   window.onHide = function()
     -- Closing the window after the roll is over drops it; an open one goes on.
     local round = ns.LootMaster.round()

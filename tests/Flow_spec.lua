@@ -211,6 +211,73 @@ describe("flow", function()
     assert.is_nil(ns.Recruiter.get("cid"))
   end)
 
+  it("searches again from a key press, and drops who leaves the finder", function()
+    local function signed(name)
+      return {
+        leaderName = name,
+        numMembers = 1,
+        comment = "",
+        player = { classFilename = "HUNTER", level = 60, lfgRoles = { dps = true } },
+      }
+    end
+    local function press()
+      for _, frame in ipairs(stub.frames) do
+        if frame.scripts.OnKeyDown and frame:IsVisible() then
+          assert.is_true(frame.keyboard and frame.propagates)
+          frame.scripts.OnKeyDown(frame, "W")
+        end
+      end
+    end
+    stub.finder.results = { signed("Ana"), signed("Bea") }
+    ns.MainWindow.open("recruit")
+    ns.RecruitTab.setView("finder")
+    ns.Finder.search()
+    stub.fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    local searches = #stub.finder.searches
+
+    stub.tick(40)
+    press()
+    assert.are.equal(searches, #stub.finder.searches)
+
+    _G.PugsmithDB.settings.finderAuto = true
+    ns.RecruitTab.refresh()
+    stub.tick(40)
+    assert.are.equal(searches, #stub.finder.searches)
+    press()
+    press()
+    assert.are.equal(searches + 1, #stub.finder.searches)
+    stub.fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    press()
+    assert.are.equal(searches + 1, #stub.finder.searches)
+
+    -- Nothing moves while the player is about to click.
+    ns.Recruiter.contact(ns.Finder.results()[1])
+    ns.RecruitTab.choose("ana")
+    local still = ns.Finder.still
+    ns.Finder.still = function()
+      return true
+    end
+    stub.finder.results[1].isDelisted = true
+    stub.fire("LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    stub.tick(2)
+    assert.are.equal(2, #ns.Finder.results())
+    ns.Finder.still = still
+    stub.tick(1)
+    assert.are.equal("bea", ns.Finder.results()[1].key)
+    assert.are.equal(1, #ns.Finder.results())
+    -- The conversation with who left stays open: asking for the next one starts from it.
+    ns.RecruitTab.refresh()
+    ns.RecruitTab.nextToAsk()
+    assert.are.equal("contacted", ns.PersonCard.status("ana"))
+
+    -- A search from the game's window replaces the results these came from.
+    stub.fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    stub.finder.results = {}
+    stub.fire("LFG_LIST_SEARCH_RESULT_UPDATED", 1)
+    stub.tick(1)
+    assert.are.equal(1, #ns.Finder.results())
+  end)
+
   it("keeps both sides of a conversation", function()
     whisper("Kess", "hello")
     assert.is_true(ns.Recruiter.say("kess", " hi, spec? "))

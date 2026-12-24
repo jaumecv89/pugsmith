@@ -23,6 +23,9 @@ const STRESS = `local list = ns.Simulator.members()
 const SCENES = {
   raid: main("raid"),
   recruit: main("recruit", "ns.Finder.search() stub.tick(1)"),
+  chosen: main("recruit", 'ns.Finder.search() stub.tick(1) ns.RecruitTab.setView("finder", "destello")'),
+  "known-table": main("recruit", 'ns.RecruitTab.setView("known")'),
+  untagged: main("recruit", 'ns.Finder.search() PugsmithDB.players = {} for _, p in ipairs(ns.Finder.results()) do p.level = 60 end'),
   whispers: main("recruit", 'ns.RecruitTab.setView("whispers", "kess") ns.Recruiter.say("kess", "Hi! We start in ten minutes, are you ready to come with flasks and the key?")'),
   known: main("recruit", 'ns.RecruitTab.setView("known", "baluarte")'),
   loot: main("loot"),
@@ -148,6 +151,14 @@ function dump(name, locale) {
     stub.fire("ADDON_LOADED", "Pugsmith")
     stub.fire("PLAYER_LOGIN")
     do ${SCENES[name]} end
+    if ${hovering} then
+      -- Every control as if the mouse were on it, to see all the hover states at once.
+      local under = {}
+      for _, frame in ipairs(stub.frames) do under[#under + 1] = frame end
+      for _, frame in ipairs(under) do
+        if frame:IsVisible() and frame.scripts.OnEnter then frame.scripts.OnEnter(frame) end
+      end
+    end
     TARGET = ${target}
     ${DUMP}`),
   );
@@ -220,6 +231,27 @@ async function paint({ box, items, sources, faces, zoom }) {
     return 0;
   });
   const scratch = new OffscreenCanvas(1, 1);
+  const found = [];
+  const light = (c) => {
+    const [r, gr, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+  };
+  // Contrast of a text with what is already painted under it, at its worst.
+  const audit = (item, l, t, w, h) => {
+    const wide = Math.max(2, Math.min(w, item.ink ?? w));
+    const from = item.justify === "RIGHT" ? l + w - wide : l;
+    const data = g.getImageData(Math.max(0, X(from) * zoom), Math.max(0, Y(t) * zoom), wide * zoom, Math.max(2, h * zoom)).data;
+    let worst = 99;
+    const tint = item.tint ?? [1, 1, 1, 1];
+    for (let i = 0; i < data.length; i += 4 * 37) {
+      const under = [data[i] / 255, data[i + 1] / 255, data[i + 2] / 255];
+      const a = (tint[3] ?? 1) * item.alpha;
+      const over = under.map((v, k) => v * (1 - a) + tint[k] * a);
+      const [hi, lo] = [light(over), light(under)].sort((p, q) => q - p);
+      worst = Math.min(worst, (hi + 0.05) / (lo + 0.05));
+    }
+    found.push({ text: item.text.slice(0, 40), size: item.size, contrast: +worst.toFixed(1), box: [from, t - h, from + wide, t] });
+  };
   for (const item of items) {
     const [l, b, r, t] = item.rect;
     const w = r - l;
@@ -233,6 +265,10 @@ async function paint({ box, items, sources, faces, zoom }) {
     }
     g.globalAlpha = item.alpha;
     if (item.text !== undefined) {
+      g.font = `${item.size}px ${(faces.find((f) => f.file === item.font) ?? faces[0]).name}`;
+      g.letterSpacing = "0.7px";
+      item.ink = g.measureText(item.text.replace(/\|c[0-9a-fA-F]{8}|\|r/g, "")).width;
+      audit(item, l, t, w, h);
       drawText(item, X(l), Y(t), w, h);
     } else if (item.color) {
       const tint = item.tint ?? [1, 1, 1, 1];
@@ -276,6 +312,7 @@ async function paint({ box, items, sources, faces, zoom }) {
     }
     g.restore();
   }
+  return found;
 
   function drawText(item, x, y, w, h) {
     const face = faces.find((f) => f.file === item.font) ?? faces[0];
@@ -338,8 +375,24 @@ async function paint({ box, items, sources, faces, zoom }) {
   }
 }
 
+// Texts that are hard to read (WCAG asks for 4.5) and texts on top of each other.
+function report(name, texts) {
+  for (const one of texts) {
+    if (one.contrast < 4.5) console.log(`  ${name}: contrast ${one.contrast} "${one.text}" (${one.size}px)`);
+  }
+  texts.forEach((a, i) => {
+    for (const b of texts.slice(i + 1)) {
+      const x = Math.min(a.box[2], b.box[2]) - Math.max(a.box[0], b.box[0]);
+      const y = Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box[1]);
+      if (x > 2 && y > 4) console.log(`  ${name}: "${a.text}" and "${b.text}" overlap by ${x.toFixed(0)}`);
+    }
+  });
+}
+
 const args = process.argv.slice(2);
 const locale = args.includes("--es") ? "esES" : "enUS";
+const hovering = args.includes("--hover");
+const auditing = args.includes("--audit");
 const wanted = args.filter((a) => !a.startsWith("--"));
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -349,9 +402,11 @@ for (const name of wanted.length ? wanted : Object.keys(SCENES)) {
   for (const item of scene.items) if (item.file) await image(item.file);
   const sources = Object.fromEntries([...new Set(scene.items.map((i) => i.file).filter(Boolean))].map((f) => [f, images[f]]));
   const faces = Object.entries(fonts).map(([file, font]) => ({ file, ...font }));
-  await page.evaluate(paint, { ...scene, sources, faces, zoom: 1.5 });
+  const texts = await page.evaluate(paint, { ...scene, sources, faces, zoom: 1.5 });
   const url = await page.evaluate(() => document.querySelector("canvas").toDataURL("image/png"));
-  writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(url.split(",")[1], "base64"));
-  console.log(path.relative(ROOT, path.join(OUT, `${name}.png`)));
+  const file = hovering ? `${name}-hover` : name;
+  if (auditing) report(file, texts);
+  writeFileSync(path.join(OUT, `${file}.png`), Buffer.from(url.split(",")[1], "base64"));
+  console.log(path.relative(ROOT, path.join(OUT, `${file}.png`)));
 }
 await browser.close();

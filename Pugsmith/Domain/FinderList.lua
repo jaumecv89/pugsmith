@@ -86,14 +86,26 @@ local function byNote(a, b)
   return a.key < b.key
 end
 
+-- By one of the table's columns; whoever has nothing there goes last.
+local function byColumn(column)
+  return function(a, b)
+    local valueA, valueB = a[column] or "", b[column] or ""
+    if valueA ~= valueB then
+      return valueB == "" or (valueA ~= "" and valueA < valueB)
+    end
+    return byNote(a, b)
+  end
+end
+
 ---The rows of the list: a header { header = kind, count } and then its players { player = … },
 ---good players first, then those with a note, those without the level, and no-shows last.
 ---@param players table[]
 ---@param needs table from Comp.needs
 ---@param wanted string|nil only this kind
 ---@param records table<string, table>|nil what is remembered of players, see Memory
+---@param column string|nil "name", "style" or "zone": the order inside each role
 ---@return table[]
-function FinderList.rows(players, needs, wanted, records)
+function FinderList.rows(players, needs, wanted, records, column)
   local sections = {}
   for _, section in ipairs(SECTIONS) do
     sections[section] = {}
@@ -117,7 +129,7 @@ function FinderList.rows(players, needs, wanted, records)
   for _, section in ipairs(order) do
     local list = sections[section]
     if #list > 0 then
-      table.sort(list, byNote)
+      table.sort(list, column and byColumn(column) or byNote)
       rows[#rows + 1] = { header = section, count = #list }
       for _, player in ipairs(list) do
         rows[#rows + 1] = { player = player }

@@ -20,6 +20,7 @@ DB.DEFAULT_SETTINGS = {
   rollSeconds = 20,
   linkMinutes = 5, -- between two posts of the soft reserve link in raid chat
   tooltips = true,
+  finderAuto = false, -- search the finder again by itself while the list is open
   finderCard = true, -- the card beside the game's Group Finder window
 }
 

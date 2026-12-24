@@ -416,6 +416,17 @@ function methods:GetStringHeight()
   end
   return lines * size * 1.2 + (lines - 1) * (rawget(self, "spacing") or 0)
 end
+function methods:SetMotionScriptsWhileDisabled() end
+function methods:SetHitRectInsets() end
+function methods:IsTruncated()
+  return true
+end
+function methods:EnableKeyboard(on)
+  self.keyboard = on
+end
+function methods:SetPropagateKeyboardInput(on)
+  self.propagates = on
+end
 function methods:IsMouseOver()
   return false
 end
@@ -521,6 +532,7 @@ end
 _G.time = function()
   return stub.now
 end
+_G.GetCurrentKeyBoardFocus = function() end
 _G.InCombatLockdown = function()
   return stub.lockdown
 end

@@ -8,6 +8,7 @@ Group Finder, groups, soft reserves and loot. Lua 5.1, no libraries.
 ```bash
 npm test [-- part-of-path]        # specs in tests/, on Lua 5.1 in WebAssembly (CI runs real busted)
 npm run preview [-- raid --es]    # draws the windows to preview/*.png; look at them after UI changes
+                                  # --hover: all under the mouse; --audit: contrast and overlaps
 luacheck Pugsmith tests           # CI
 stylua --check Pugsmith tests     # CI
 scripts/package.sh                # release zip

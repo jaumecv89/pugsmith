@@ -14,7 +14,14 @@
   to type, the playstyle, the button that lists the raid and what the listing says now.
 - Players are remembered: raids together, good players and no-shows, in the new Known list and
   wherever they show up again. The autopilot never invites a no-show by itself.
+- The Group Finder and Known lists are a table as wide as the window; choosing somebody opens their
+  note and conversation beside it. The Group Finder one sorts by name, playstyle or zone,
+  and a note that does not fit is shown whole under the mouse.
+- Whoever leaves the Group Finder goes from the list at once, and an option searches again every 30
+  seconds with any key you press; the list never moves under the mouse.
 - Ask moves on to the next player for a role you are missing.
+- Buttons, fields, tabs and rows light up clearly under the mouse and stay lit; texts are easier to
+  read; clearing the soft reserves asks first.
 - A button to leave test mode at the top of the window.
 - Raids are listed in the Group Finder with a playstyle, which the game now requires.
 - The Loot tab shows who has received what tonight, and so does the window to give a drop, which

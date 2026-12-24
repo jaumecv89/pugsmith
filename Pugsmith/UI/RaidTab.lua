@@ -39,11 +39,28 @@ local function buildCards(parent)
     card.label = ns.Widgets.label(card, 11, c().ink, "strong")
     card.label:SetPoint("BOTTOMLEFT", 8, 7)
     card.label:SetText(raid.short)
+    -- Under the mouse the others light up halfway.
+    card:SetScript("OnEnter", function()
+      if raid.id ~= plan().raid then
+        art:SetAlpha(0.8)
+        card.edge:setColor(c().controlHover)
+      end
+    end)
+    card:SetScript("OnLeave", function()
+      RaidTab.paintCard(raid.id)
+    end)
     card:SetScript("OnClick", function()
       ns.Recruiter.setPlan("raid", raid.id)
     end)
     cards[raid.id] = card
   end
+end
+
+---@param id string
+function RaidTab.paintCard(id)
+  local on = id == plan().raid
+  cards[id].edge:setColor(on and c().zone or c().control)
+  cards[id].art:SetAlpha(on and 1 or 0.45)
 end
 
 local function heading(parent, text, y)
@@ -280,8 +297,11 @@ local function buildCell(parent, group, slot)
     pick(cell)
   end)
   cell:SetScript("OnEnter", function()
-    if cell.member or picked then
+    -- The accent is for the one picked, and for where they can go.
+    if picked then
       cell.edge:setColor(c().zone)
+    elseif cell.member then
+      cell.edge:setColor({ 1, 1, 1, 0.45 })
     end
   end)
   cell:SetScript("OnLeave", function()
@@ -313,7 +333,7 @@ local function buildGroups(parent)
   local title = ns.Widgets.label(parent, 15, c().ink, "display")
   title:SetPoint("TOPLEFT", GRID_X, -4)
   title:SetText(L["Groups"])
-  hint = ns.Widgets.label(parent, 12, c().dim)
+  hint = ns.Widgets.label(parent, 12, c().mute)
   hint:SetPoint("LEFT", title, "RIGHT", 10, -1)
   arrange = ns.Widgets.button(parent, L["Arrange groups"], "ghost", function()
     ns.Recruiter.arrange()
@@ -404,7 +424,7 @@ local function paintCell(cell, member, wanted)
     local kind = ns.Comp.kind(member)
     -- Grey: damage, but nobody has said whether melee or ranged.
     cell.role.icon:setRole(kind, kind == "DAMAGER" and c().mute or nil)
-    cell:SetAlpha(member.online == false and 0.45 or 1)
+    cell:SetAlpha(member.online == false and 0.62 or 1)
   else
     cell.fill:setColor({ 1, 1, 1, 0.018 })
     cell.edgeColor = { 1, 1, 1, 0.05 }
@@ -449,10 +469,8 @@ end
 
 function RaidTab.refresh()
   local current = plan()
-  for id, card in pairs(cards) do
-    local on = id == current.raid
-    card.edge:setColor(on and c().zone or c().line)
-    card.art:SetAlpha(on and 1 or 0.45)
+  for id in pairs(cards) do
+    RaidTab.paintCard(id)
   end
   for size, chip in pairs(sizes) do
     chip:setOn(size == current.size)
@@ -476,7 +494,7 @@ function RaidTab.refresh()
       or alone and L["Whoever joins appears here"]
       or L["Click two raiders to swap them"]
   )
-  hint:SetTextColor(unpack(picked and c().zoneBright or c().dim))
+  hint:SetTextColor(unpack(picked and c().zoneBright or c().mute))
   rules:SetShown(not alone)
   reachTabs:setValue(current.reach)
   for kind, label in pairs(reachCounts) do
@@ -485,7 +503,8 @@ function RaidTab.refresh()
   for class, chip in pairs(classChips) do
     local count = counts.classes[class] or 0
     chip.count:SetText(count)
-    chip:SetAlpha(count == 0 and 0.35 or 1)
+    chip.icon:SetAlpha(count == 0 and 0.35 or 1)
+    chip.count:SetTextColor(unpack(count == 0 and c().dim or c().ink))
   end
 end
 

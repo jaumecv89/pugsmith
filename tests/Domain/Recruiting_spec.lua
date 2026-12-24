@@ -232,6 +232,18 @@ describe("FinderList", function()
     )
   end)
 
+  it("sorts inside each role by a column, the empty ones last", function()
+    local dps = { DAMAGER = true }
+    local players = {
+      player("a", "MAGE", "", dps),
+      player("b", "MAGE", "", dps),
+      player("c", "MAGE", "", dps),
+    }
+    players[1].zone, players[2].zone, players[3].zone = "", "Tanaris", "Ashenvale"
+    local needs = { TANK = 0, HEALER = 0, DAMAGER = 3, total = 3 }
+    assert.are.equal("RANGED c b a", shape(ns.FinderList.rows(players, needs, nil, nil, "zone")))
+  end)
+
   it("leaves the game's code for a note whole, and nothing else", function()
     assert.are.equal("|Kt365|k", ns.FinderList.note("|Kt365|k"))
     assert.are.equal("||cffff0000red||r", ns.FinderList.note("|cffff0000red|r"))
