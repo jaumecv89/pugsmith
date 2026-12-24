@@ -1,0 +1,93 @@
+-- SavedVariables: defaults, checks on what was loaded, and the raid plan.
+local _, ns = ...
+
+local DB = {}
+ns.DB = DB
+
+DB.SCHEMA = 1
+
+DB.DEFAULT_SETTINGS = {
+  language = "auto", -- the windows: "es", "en" or "auto" (the client's)
+  chatLanguage = "en", -- what other players read: "en" or "es"
+  adCooldown = 120, -- seconds between two posts in a channel
+  adSound = true,
+  sounds = true,
+  toasts = true,
+  tellFull = true, -- whisper people there is no room for them
+  fillFromWaitlist = true, -- a spot opens: the waiting list is next
+  scale = 1,
+  minQuality = 4, -- Epic
+  rollSeconds = 20,
+  tooltips = true,
+}
+
+DB.DEFAULT_MINIMAP = { angle = 215, hide = false }
+
+DB.DEFAULT_PLAN = {
+  raid = "onyxia",
+  size = 40,
+  tanks = 4,
+  healers = 9,
+  minScore = 0,
+  askAchievement = false,
+  softReserve = true,
+  reserves = 1,
+  msos = true,
+  plusOne = false,
+  council = false,
+  srLink = "",
+  hardReserve = "",
+  startTime = "",
+}
+
+local function copyDefaults(target, defaults)
+  for key, value in pairs(defaults) do
+    if type(target[key]) ~= type(value) then
+      target[key] = value
+    end
+  end
+  return target
+end
+
+local function tableOr(value)
+  return type(value) == "table" and value or {}
+end
+
+---Account data. Anything missing or of the wrong type goes back to its default.
+---@param saved any
+---@return table
+function DB.cleanAccount(saved)
+  local db = tableOr(saved)
+  db.schema = DB.SCHEMA
+  db.settings = copyDefaults(tableOr(db.settings), DB.DEFAULT_SETTINGS)
+  db.minimap = copyDefaults(tableOr(db.minimap), DB.DEFAULT_MINIMAP)
+  db.plan = copyDefaults(tableOr(db.plan), DB.DEFAULT_PLAN)
+  -- Only the texts the player changed: { [kind] = text }.
+  db.templates = tableOr(db.templates)
+  -- Chat channels the ad goes to, by name.
+  db.channels = tableOr(db.channels)
+  -- People not to invite: { [key] = { name, reason } }.
+  db.avoid = tableOr(db.avoid)
+  -- Roles set by hand in the Raid tab: { [key] = role }.
+  db.roles = tableOr(db.roles)
+  db.links = tableOr(db.links)
+  if type(db.softres) ~= "table" or type(db.softres.players) ~= "table" then
+    db.softres = nil
+  end
+  if type(db.session) ~= "table" or type(db.session.drops) ~= "table" then
+    db.session = nil
+  end
+  return db
+end
+
+---Character data: windows and the state of the autopilot.
+---@param saved any
+---@return table
+function DB.cleanCharacter(saved)
+  local db = tableOr(saved)
+  db.schema = DB.SCHEMA
+  db.windows = tableOr(db.windows)
+  return db
+end
+
+return DB

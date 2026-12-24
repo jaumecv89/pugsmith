@@ -1,0 +1,16 @@
+# Packaging metadata. scripts/package.sh builds the release zip.
+package-as: Pugilist
+
+ignore:
+  - docs
+  - tests
+  - scripts
+  - .github
+  - CLAUDE.md
+  - README.md
+  - package.json
+  - package-lock.json
+  - .luacheckrc
+  - .stylua.toml
+  - .busted
+  - .editorconfig

@@ -1,0 +1,16 @@
+{
+  "name": "pugilist-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node scripts/test.mjs",
+    "preview": "node scripts/preview.mjs",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "devDependencies": {
+    "lua-wasm-bindings": "^0.5.0",
+    "opentype.js": "^1.3.4",
+    "playwright": "^1.60.0",
+    "sharp": "^0.35.6"
+  }
+}

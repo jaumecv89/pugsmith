@@ -1,0 +1,4 @@
+<Bindings>
+  <Binding name="PUGILIST_TOGGLE" category="PUGILIST" header="PUGILIST">Pugilist_Toggle()</Binding>
+  <Binding name="PUGILIST_POST" category="PUGILIST">Pugilist_PostAd()</Binding>
+</Bindings>
