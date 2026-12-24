@@ -8,21 +8,28 @@ import opentype from "opentype.js";
 import { chromium } from "playwright";
 import { ROOT, runLua } from "./lua.mjs";
 
-const OUT = path.join(ROOT, "preview");
-const CACHE = path.join(OUT, ".cache");
+// Spanish has its own folder, so both languages can be drawn at once.
+const OUT = path.join(ROOT, "preview", process.argv.includes("--es") ? "es" : "");
+const CACHE = path.join(ROOT, "preview", ".cache");
 mkdirSync(CACHE, { recursive: true });
+mkdirSync(OUT, { recursive: true });
 
 // Lua run after the addon starts, and the window to capture.
 const main = (tab, more = "") =>
   `ns.Simulator.start() stub.tick(24) ${more} ns.MainWindow.open("${tab}") stub.tick(1)`;
+const STRESS = `local list = ns.Simulator.members()
+  for i = #list + 1, 40 do list[i] = { key = "long" .. i, name = "Maximiliana Montenegro", class = "DRUID", role = i % 2 == 0 and "HEALER" or "DAMAGER", group = math.ceil(i / 5), online = i % 7 ~= 0 } end
+  ns.Events.send("ROSTER") stub.tick(1)`;
 const SCENES = {
   raid: main("raid"),
   recruit: main("recruit", "ns.Finder.search() stub.tick(1)"),
+  whispers: main("recruit", 'ns.RecruitTab.setView("whispers", "kess") ns.Recruiter.say("kess", "Hi! We start in ten minutes, are you ready to come with flasks and the key?")'),
   loot: main("loot"),
   reserves: main("loot", 'ns.LootTab.setView("reserves")'),
   given: main("loot", 'ns.LootTab.setView("given")'),
   messages: main("messages"),
   settings: main("settings"),
+  "no-channel": `stub.channels = { { id = 1, name = "General" }, { id = 2, name = "LookingForGroup" } } ns.MainWindow.open("messages") stub.tick(2)`,
   empty: `ns.MainWindow.open("raid") stub.tick(2)`,
   hyjal: main("raid", 'ns.Recruiter.setPlan("raid", "hyjal")'),
   "empty-recruit": `ns.MainWindow.open("recruit") stub.tick(2)`,
@@ -30,9 +37,23 @@ const SCENES = {
   roll: main("raid", "ns.LootMaster.roll(PugsmithDB.session.drops[2].id) stub.tick(8)"),
   winner: main("raid", "ns.LootMaster.roll(PugsmithDB.session.drops[3].id) stub.tick(40)"),
   import: "ns.LootTab.openImport()",
+  council: main("raid", 'ns.Recruiter.setPlan("loot", "council")'),
+  msos: main("raid", 'ns.Recruiter.setPlan("loot", "msos")'),
+  "council-loot": main("loot", 'ns.Recruiter.setPlan("loot", "council")'),
+  give: main("raid", "ns.GiveWindow.open(PugsmithDB.session.drops[2].id)"),
+  finder: 'LFGParentFrame = CreateFrame("Frame", nil, UIParent) LFGParentFrame:SetSize(384, 512) LFGParentFrame:SetPoint("CENTER", -200, 0) LFGParentFrame.WhoListingTab = CreateFrame("Frame", nil, LFGParentFrame) LFGParentFrame.WhoListingTab:SetSize(44, 44) LFGParentFrame.WhoListingTab:SetPoint("TOPLEFT", LFGParentFrame, "TOPRIGHT", 0, -200) stub.fire("ADDON_LOADED", "Blizzard_GroupFinder_VanillaStyle") ns.Recruiter.setPlan("hardReserve", "Key to the Kingdom")',
+  // Long names, a full raid and a long talk: nothing may overlap.
+  stress: main("raid", STRESS),
+  "stress-talk": main("recruit", STRESS + ` for i = 1, 14 do ns.Recruiter.heard("Maximiliana Montenegro", i % 3 == 0 and "could you please tell me whether the ring of binding is hard reserved or if everybody may roll for it tonight?" or "mage 80" .. i .. " gs") end ns.RecruitTab.setView("whispers", ns.Names.key("Maximiliana Montenegro"))`),
+  plus: main("raid", `ns.Recruiter.setPlan("loot", "msos") ns.Recruiter.setPlan("plusOne", true)
+    ns.LootMaster.award(PugsmithDB.session.drops[1].id, "brasa", "MS", 90)
+    ns.LootMaster.roll(PugsmithDB.session.drops[3].id)
+    for name, roll in pairs({ Brasa = 98, Murallon = 41, Zarpa = 77 }) do ns.LootMaster.rolled(name, roll, 1, 100) end`),
+  "stress-give": main("raid", STRESS + ' ns.GiveWindow.open(PugsmithDB.session.drops[2].id)'),
+  listed: 'LFGParentFrame = CreateFrame("Frame", nil, UIParent) LFGParentFrame:SetSize(384, 512) LFGParentFrame:SetPoint("CENTER", -200, 0) LFGParentFrame.WhoListingTab = CreateFrame("Frame", nil, LFGParentFrame) LFGParentFrame.WhoListingTab:SetSize(44, 44) LFGParentFrame.WhoListingTab:SetPoint("TOPLEFT", LFGParentFrame, "TOPRIGHT", 0, -200) stub.fire("ADDON_LOADED", "Blizzard_GroupFinder_VanillaStyle") ns.Finder.toggleListing() ns.FinderCard.refresh()',
   toast: "ns.Simulator.start() stub.tick(8)",
 };
-const WINDOW = { roll: "PugsmithRollWindow", winner: "PugsmithRollWindow", import: "PugsmithDialog" };
+const WINDOW = { listed: "PugsmithFinderCard", plus: "PugsmithRollWindow", "stress-give": "PugsmithGiveWindow", finder: "PugsmithFinderCard", give: "PugsmithGiveWindow", roll: "PugsmithRollWindow", winner: "PugsmithRollWindow", import: "PugsmithDialog" };
 
 const fonts = {};
 const widths = {};
@@ -117,7 +138,8 @@ function dump(name, locale) {
       for char in text:gmatch("[%z\\1-\\127\\194-\\244][\\128-\\191]*") do
         width = width + (#char == 1 and list[char:byte() + 1] or 0.55)
       end
-      return width * size
+      -- The client rounds every letter's advance up: measured on a screenshot, about 0.7 a letter.
+      return width * size + select(2, text:gsub("[%z\\1-\\127\\194-\\244]", "")) * 0.7
     end
     stub.locale = "${locale}"
     math.randomseed(7)
@@ -258,6 +280,7 @@ async function paint({ box, items, sources, faces, zoom }) {
     const face = faces.find((f) => f.file === item.font) ?? faces[0];
     // WoW sizes a font by its line, a little smaller than CSS does.
     g.font = `${item.size}px ${face.name}`;
+    g.letterSpacing = "0.7px";
     g.textBaseline = "middle";
     const base = item.tint ?? [1, 1, 1, 1];
     // Pieces with their colour.
@@ -328,6 +351,6 @@ for (const name of wanted.length ? wanted : Object.keys(SCENES)) {
   await page.evaluate(paint, { ...scene, sources, faces, zoom: 1.5 });
   const url = await page.evaluate(() => document.querySelector("canvas").toDataURL("image/png"));
   writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(url.split(",")[1], "base64"));
-  console.log(`preview/${name}.png`);
+  console.log(path.relative(ROOT, path.join(OUT, `${name}.png`)));
 }
 await browser.close();

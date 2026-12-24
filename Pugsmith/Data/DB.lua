@@ -18,7 +18,9 @@ DB.DEFAULT_SETTINGS = {
   scale = 1,
   minQuality = 4, -- Epic
   rollSeconds = 20,
+  linkMinutes = 5, -- between two posts of the soft reserve link in raid chat
   tooltips = true,
+  finderCard = true, -- the card beside the game's Group Finder window
 }
 
 DB.DEFAULT_MINIMAP = { angle = 215, hide = false }
@@ -28,16 +30,17 @@ DB.DEFAULT_PLAN = {
   size = 40,
   tanks = 4,
   healers = 9,
+  reach = "ANY", -- the damage wanted: "ANY", "MELEE" or "RANGED"
   minScore = 0,
   askAchievement = false,
-  softReserve = true,
+  loot = "softres", -- one of Loot.SYSTEMS
   reserves = 1,
-  msos = true,
   plusOne = false,
-  council = false,
+  srRepeat = false, -- post the soft reserve link in raid chat by itself
   srLink = "",
   hardReserve = "",
   startTime = "",
+  playstyle = "FunSerious", -- of the listing: a name in Enum.LFGEntryGeneralPlaystyle
 }
 
 local function copyDefaults(target, defaults)
@@ -53,6 +56,22 @@ local function tableOr(value)
   return type(value) == "table" and value or {}
 end
 
+-- Version 0.1.0 kept the loot rules as separate switches.
+local function lootSystem(plan)
+  for _, system in ipairs(ns.Loot.SYSTEMS) do
+    if plan.loot == system then
+      return system
+    end
+  end
+  if plan.softReserve == nil then
+    return DB.DEFAULT_PLAN.loot
+  end
+  return plan.softReserve and "softres"
+    or plan.council and "council"
+    or plan.msos and "msos"
+    or "free"
+end
+
 ---Account data. Anything missing or of the wrong type goes back to its default.
 ---@param saved any
 ---@return table
@@ -61,14 +80,19 @@ function DB.cleanAccount(saved)
   db.schema = DB.SCHEMA
   db.settings = copyDefaults(tableOr(db.settings), DB.DEFAULT_SETTINGS)
   db.minimap = copyDefaults(tableOr(db.minimap), DB.DEFAULT_MINIMAP)
-  db.plan = copyDefaults(tableOr(db.plan), DB.DEFAULT_PLAN)
+  db.plan = tableOr(db.plan)
+  db.plan.loot = lootSystem(db.plan)
+  db.plan.softReserve, db.plan.msos, db.plan.council = nil, nil, nil
+  copyDefaults(db.plan, DB.DEFAULT_PLAN)
+  -- The link and hard reserves of the other raids: { [raid] = { srLink, hardReserve } }.
+  db.raidTexts = tableOr(db.raidTexts)
   -- Only the texts the player changed: { [kind] = text }.
   db.templates = tableOr(db.templates)
   -- Chat channels the ad goes to, by name.
   db.channels = tableOr(db.channels)
   -- People not to invite: { [key] = { name, reason } }.
   db.avoid = tableOr(db.avoid)
-  -- Roles set by hand in the Raid tab: { [key] = role }.
+  -- Roles set by hand in the Raid tab: { [key] = kind }, see Comp.kind.
   db.roles = tableOr(db.roles)
   db.links = tableOr(db.links)
   if type(db.softres) ~= "table" or type(db.softres.players) ~= "table" then

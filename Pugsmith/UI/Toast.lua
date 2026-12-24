@@ -39,6 +39,7 @@ local function build()
   frame.invite:SetPoint("RIGHT", frame.close, "LEFT", -4, 0)
   frame:SetScript("OnClick", function()
     frame:Hide()
+    ns.RecruitTab.setView("whispers", applicant.key)
     ns.MainWindow.open("recruit")
   end)
   frame:SetScript("OnUpdate", function()
@@ -57,7 +58,8 @@ function Toast.show(someone)
   frame.icon:setClass(someone.class)
   frame.name:SetText(someone.name)
   frame.name:SetTextColor(ns.Widgets.classColor(someone.class))
-  local parts = { someone.spec or ns.Words.class(someone.class), ns.Words.role(someone.role) }
+  local parts =
+    { someone.spec or ns.Words.class(someone.class), ns.Words.role(ns.Comp.kind(someone)) }
   if someone.score then
     parts[#parts + 1] = "GS " .. someone.score
   end

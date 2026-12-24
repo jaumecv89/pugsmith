@@ -1,7 +1,15 @@
 local helpers = require("helpers")
 
 local ns = {}
-for _, name in ipairs({ "Names", "WhisperParser", "Comp", "Templates", "Applicants", "Groups" }) do
+for _, name in ipairs({
+  "Names",
+  "WhisperParser",
+  "Comp",
+  "Templates",
+  "Applicants",
+  "Groups",
+  "FinderList",
+}) do
   helpers.load("Domain/" .. name .. ".lua", ns)
 end
 
@@ -109,6 +117,16 @@ describe("Applicants", function()
     assert.are.equal("waitlist", (decide("prot warrior 800gs")).status)
   end)
 
+  it("takes only the damage it is looking for", function()
+    needs.reach, plan.reach = "RANGED", "RANGED"
+    assert.are.equal("ready", (decide("mage 800gs")).status)
+    assert.are.equal("ready", (decide("ele shaman 800gs")).status)
+    assert.are.equal("waitlist", (decide("rogue 800gs")).status)
+    assert.are.same({ "reach" }, (decide("shaman dps 800gs")).missing)
+    assert.are.equal("waitlist", (decide("shaman melee dps 800gs")).status)
+    assert.are.equal("ready", (decide("resto druid 800gs")).status)
+  end)
+
   it("keeps the place of somebody already invited", function()
     held.HEALER, held.total = 1, 1
     assert.are.equal("waitlist", (decide("resto druid 800gs", "invite")).status)
@@ -133,6 +151,65 @@ describe("Applicants", function()
       list[applicant.key] = applicant
     end
     assert.are.equal("p3", ns.Applicants.nextWaiting(list, needs, held).key)
+  end)
+end)
+
+describe("Templates.usable", function()
+  it("offers only the variables a message fills in", function()
+    assert.is_false(ns.Templates.usable("advert").item)
+    assert.is_true(ns.Templates.usable("award").item)
+    assert.is_true(ns.Templates.usable("ask").missing)
+    -- No default text uses one it cannot fill.
+    for _, texts in pairs(ns.Templates.DEFAULTS) do
+      for kind, text in pairs(texts) do
+        for name in text:gmatch("%%(%a+)%%") do
+          assert.is_true(ns.Templates.usable(kind)[name], kind .. " " .. name)
+        end
+      end
+    end
+  end)
+end)
+
+describe("FinderList", function()
+  local function player(name, class, note, roles)
+    return { key = name, class = class, comment = note, roles = roles }
+  end
+
+  local function shape(rows)
+    local parts = {}
+    for index, row in ipairs(rows) do
+      parts[index] = row.header or row.player.key
+    end
+    return table.concat(parts, " ")
+  end
+
+  it("groups by what is missing, notes first and low levels last", function()
+    local dps = { DAMAGER = true }
+    local players = {
+      player("mage", "MAGE", "", dps),
+      player("rogue", "ROGUE", "", dps),
+      player("lock", "WARLOCK", "GS 830", dps),
+      player("bear", "DRUID", "", { TANK = true, DAMAGER = true }),
+      player("sham", "SHAMAN", "", dps),
+      player("alt", "HUNTER", "|Kt830|k", dps),
+    }
+    players[6].level = 19
+    local needs = { TANK = 0, HEALER = 0, DAMAGER = 4, total = 4, reach = "RANGED" }
+    assert.are.equal(
+      "RANGED lock mage alt DAMAGER bear sham MELEE rogue",
+      shape(ns.FinderList.rows(players, needs))
+    )
+    assert.are.equal(
+      "DAMAGER bear sham MELEE rogue",
+      shape(ns.FinderList.rows(players, needs, "MELEE"))
+    )
+  end)
+
+  it("leaves the game's code for a note whole, and nothing else", function()
+    assert.are.equal("|Kt365|k", ns.FinderList.note("|Kt365|k"))
+    assert.are.equal("||cffff0000red||r", ns.FinderList.note("|cffff0000red|r"))
+    assert.are.equal("||Kt1||k ||Hitem:1||h", ns.FinderList.note("|Kt1|k |Hitem:1|h"))
+    assert.are.equal("", ns.FinderList.note(nil))
   end)
 end)
 

@@ -6,8 +6,10 @@ ns.Words = Words
 
 local L = ns.L
 
-local ROLES = { TANK = "Tanks", HEALER = "Healers", DAMAGER = "DPS" }
-local ROLE = { TANK = "Tank", HEALER = "Healer", DAMAGER = "DPS" }
+local ROLES =
+  { TANK = "Tanks", HEALER = "Healers", DAMAGER = "DPS", MELEE = "Melee", RANGED = "Ranged" }
+local ROLE =
+  { TANK = "Tank", HEALER = "Healer", DAMAGER = "DPS", MELEE = "Melee DPS", RANGED = "Ranged DPS" }
 
 -- status -> text, badge tone
 local STATUS = {
@@ -25,23 +27,40 @@ local STATUS = {
 
 local MESSAGES = {
   advert = { "Channel ad", "Posted in the chosen channels with the Post button." },
+  note = { "Group Finder note", "You type it in the game's window: no addon may write it." },
   scout = { "First contact", "To a player from the Group Finder when you press Ask." },
   ask = { "Asking", "When somebody whispers without their role, GS or achievement." },
   invite = { "Invitation", "Sent together with the invitation." },
   full = { "Role full", "When there is no place left for their role." },
   low = { "Low GS", "When their GS is under the minimum." },
   grouped = { "In another group", "When the invitation fails because they are in a group." },
-  need = { "Answer: what we need", 'To "need heals?", "any spot?".' },
-  sr = { "Answer: soft reserve", 'To "sr?".' },
-  hr = { "Answer: hard reserve", 'To "hr?".' },
-  loot = { "Answer: loot", 'To "loot rules?".' },
-  time = { "Answer: start time", 'To "when do you start?".' },
+  need = { "What we need", 'To "need heals?", "any spot?".' },
+  sr = { "Soft reserve", 'To "sr?".' },
+  hr = { "Hard reserve", 'To "hr?".' },
+  loot = { "Loot rules", 'To "loot rules?".' },
+  time = { "Start time", 'To "when do you start?".' },
   rules = { "Loot rules for the raid", "Raid chat, with the Loot rules button." },
+  srpost = { "Reserve link", "Raid chat, every few minutes when it is turned on in the Raid tab." },
   remind = { "Reserve reminder", "To raiders without a soft reserve." },
   rollsr = { "Roll: reserved item", "Raid warning when a reserved item is rolled." },
   rollopen = { "Roll: open item", "Raid warning when anybody may roll." },
+  rollfree = { "Roll: free roll", "Raid warning when the raid's loot is a free roll." },
   award = { "Item given", "Raid chat when an item is given." },
 }
+
+-- The enum's name and what the game calls it in its menu: they do not say the same.
+local STYLES = {
+  Learning = "Learning",
+  FunRelaxed = "Relaxed",
+  FunSerious = "Competitive",
+  Expert = "Carry Offered",
+}
+
+---@param style string|nil a name in Enum.LFGEntryGeneralPlaystyle
+---@return string|nil "Competitive"
+function Words.style(style)
+  return STYLES[style] and L[STYLES[style]]
+end
 
 ---@param role string
 ---@return string "Tanks"
@@ -84,6 +103,12 @@ end
 function Words.needs(needs)
   local words = ns.Templates.WORDS[ns.Locale.current == "esES" and "es" or "en"]
   return ns.Comp.needText(needs, words)
+end
+
+---@param count number
+---@return string "1 item", "2 items"
+function Words.items(count)
+  return count == 1 and L["1 item"] or string.format(L["%d items"], count)
 end
 
 ---"5 min" or "1 h 5 min".

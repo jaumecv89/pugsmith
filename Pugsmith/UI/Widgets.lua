@@ -318,23 +318,30 @@ end
 ---@param parent table
 ---@param options table[] { value, label }
 ---@param onSelect function(value)
----@return table Frame with :setValue(value)
-function Widgets.tabs(parent, options, onSelect)
+---@param style table|nil { size = font size, height, pad = around each label, width = of the whole
+---track, shared equally }
+---@return table Frame with :setValue(value), :setLabel(value, text), :setAvailable(value, shown)
+function Widgets.tabs(parent, options, onSelect, style)
+  style = style or {}
+  local height = style.height or 32
   local track = CreateFrame("Frame", nil, parent)
-  track:SetHeight(32)
+  track:SetHeight(height)
   Widgets.round(track, 9, colors().surface, "fill", "BACKGROUND", -6)
   local x = 3
   local items = {}
   for index, option in ipairs(options) do
     local tab = CreateFrame("Button", nil, track)
-    tab:SetHeight(26)
+    tab:SetHeight(height - 6)
     tab.fill = Widgets.round(tab, 6, colors().panel2)
     tab.edge = Widgets.round(tab, 6, colors().line, "edge", "BACKGROUND", 1)
     tab.label = tab:CreateFontString(nil, "OVERLAY")
     tab.label:SetPoint("CENTER")
-    ns.Theme.text(tab.label, 13, colors().mute, "medium")
+    ns.Theme.text(tab.label, style.size or 13, colors().mute, "medium")
     tab.label:SetText(option.label)
-    tab:SetWidth((tab.label:GetStringWidth() or 50) + 26)
+    tab:SetWidth(
+      style.width and (style.width - 4 - 2 * #options) / #options
+        or (tab.label:GetStringWidth() or 50) + (style.pad or 26)
+    )
     tab:SetPoint("LEFT", x, 0)
     x = x + tab:GetWidth() + 2
     tab.value = option.value
@@ -352,6 +359,56 @@ function Widgets.tabs(parent, options, onSelect)
     items[index] = tab
   end
   track:SetWidth(x + 1)
+
+  ---A dot on a tab: something waits there.
+  function track.setDot(_, value, shown)
+    for _, tab in ipairs(items) do
+      if tab.value == value then
+        if not tab.dot and shown then
+          tab.dot = CreateFrame("Frame", nil, tab)
+          tab.dot:SetSize(6, 6)
+          tab.dot:SetPoint("TOPRIGHT", -5, -4)
+          tab.dot.fill = Widgets.round(tab.dot, 3, colors().zone)
+        end
+        if tab.dot then
+          tab.dot:SetShown(shown)
+          tab.dot.fill:setColor(colors().zone)
+        end
+      end
+    end
+  end
+
+  local function layout()
+    local at = 3
+    for _, tab in ipairs(items) do
+      if tab:IsShown() then
+        tab:SetPoint("LEFT", at, 0)
+        at = at + tab:GetWidth() + 2
+      end
+    end
+    track:SetWidth(at + 1)
+  end
+
+  ---Changes the text of one tab and makes room for it.
+  function track.setLabel(_, value, text)
+    for _, tab in ipairs(items) do
+      if tab.value == value and tab.label:GetText() ~= text then
+        tab.label:SetText(text)
+        tab:SetWidth(tab.label:GetStringWidth() + (style.pad or 26))
+      end
+    end
+    layout()
+  end
+
+  ---Takes one tab away, or brings it back.
+  function track.setAvailable(_, value, available)
+    for _, tab in ipairs(items) do
+      if tab.value == value then
+        tab:SetShown(available)
+      end
+    end
+    layout()
+  end
 
   function track.setValue(_, value)
     track.value = value
@@ -464,7 +521,7 @@ function Widgets.toggle(parent, text, onClick)
   local function paint(hover)
     local c = colors()
     trackFill:setColor(button.on and c.zone or c.lineStrong)
-    knobFill:setColor(button.on and c.onInk or c.ink)
+    knobFill:setColor(c.ink)
     knob:ClearAllPoints()
     knob:SetPoint(
       button.on and "RIGHT" or "LEFT",
@@ -732,6 +789,7 @@ function Widgets.window(name, width, height, title, saveKey, defaultPoint, banne
   alpha:SetDuration(0.15)
   frame:SetScript("OnShow", function(self)
     fade:Play()
+    ns.Theme.settle()
     Widgets.paintBanner(self)
     if self.onShow then
       self.onShow(self)
@@ -755,7 +813,7 @@ function Widgets.window(name, width, height, title, saveKey, defaultPoint, banne
   return frame, header
 end
 
----A role's icon (Media/Icons), in the role's colour.
+---The icon of a role or kind (Comp.kind), in its colour.
 ---@param parent table
 ---@param size number
 ---@return table Texture with :setRole(role, color)
@@ -787,11 +845,14 @@ end
 
 ---Shows a plain tooltip on a frame.
 ---@param frame table
----@param text string|function
+---@param text string|function a function may return nil: no tooltip then
 function Widgets.tip(frame, text)
   frame:EnableMouse(true)
   frame:HookScript("OnEnter", function(self)
-    local value = type(text) == "function" and text() or text
+    local value = text
+    if type(text) == "function" then
+      value = text()
+    end
     if value and value ~= "" then
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
       GameTooltip:SetText(value, 1, 1, 1, 1, true)
@@ -806,7 +867,8 @@ end
 ---A text field. `onChange(text)` runs when the player leaves it or presses Enter.
 ---@param parent table
 ---@param width number
----@param options table { placeholder, height, multiline, onChange, onType, max }
+---@param options table { placeholder, height, multiline, onChange, onType, onEnter, max }; when
+---onEnter(text) returns true the field is emptied
 ---@return table Frame with .box, :setText(text), :text()
 function Widgets.input(parent, width, options)
   local frame = CreateFrame("Frame", nil, parent)
@@ -871,6 +933,10 @@ function Widgets.input(parent, width, options)
   end)
   if not options.multiline then
     box:SetScript("OnEnterPressed", function(self)
+      local text = self:GetText() or ""
+      if options.onEnter and strtrim(text) ~= "" and options.onEnter(text) then
+        self:SetText("")
+      end
       self:ClearFocus()
     end)
   end
@@ -922,9 +988,15 @@ function Widgets.list(parent, rowHeight, create, paint)
   local frame = CreateFrame("Frame", nil, parent)
   frame:EnableMouseWheel(true)
   local rows, items, offset = {}, {}, 0
+  -- Wider than it looks, so it can be caught.
   local rail = CreateFrame("Frame", nil, frame)
-  rail:SetWidth(4)
-  Widgets.round(rail, 2, colors().lineStrong)
+  rail:SetWidth(12)
+  rail:EnableMouse(true)
+  local thumb = CreateFrame("Frame", nil, rail)
+  thumb:SetWidth(4)
+  thumb:SetPoint("TOPRIGHT")
+  thumb:SetPoint("BOTTOMRIGHT")
+  local thumbFill = Widgets.round(thumb, 2, colors().lineStrong)
 
   local function visible()
     return math.max(1, math.floor((frame:GetHeight() + 1) / rowHeight))
@@ -966,6 +1038,43 @@ function Widgets.list(parent, rowHeight, create, paint)
     items = value
     draw()
   end
+
+  ---Goes back to the first item: the list is about to hold something else.
+  function frame.toTop()
+    offset = 0
+  end
+
+  local function cursor()
+    local _, y = GetCursorPosition()
+    return y / frame:GetEffectiveScale()
+  end
+  local function light(on)
+    thumbFill:setColor(on and colors().dim or colors().lineStrong)
+  end
+  local function release()
+    rail:SetScript("OnUpdate", nil)
+    light(rail:IsMouseOver())
+  end
+  rail:SetScript("OnMouseDown", function()
+    local grabbed, from = cursor(), offset
+    rail:SetScript("OnUpdate", function()
+      local travel = frame:GetHeight() - rail:GetHeight()
+      local moved = (grabbed - cursor()) / math.max(1, travel) * (#items - visible())
+      local target = math.max(0, math.min(from + math.floor(moved + 0.5), #items - visible()))
+      if target ~= offset then
+        offset = target
+        draw()
+      end
+    end)
+  end)
+  rail:SetScript("OnMouseUp", release)
+  rail:SetScript("OnHide", release)
+  rail:SetScript("OnEnter", function()
+    light(true)
+  end)
+  rail:SetScript("OnLeave", function()
+    light(rail:GetScript("OnUpdate") ~= nil)
+  end)
   frame:SetScript("OnMouseWheel", function(_, delta)
     offset = offset - delta
     draw()
@@ -980,6 +1089,53 @@ function Widgets.card(parent)
   local frame = CreateFrame("Frame", nil, parent)
   Widgets.round(frame, 9, colors().card, "fill", "BACKGROUND", -6)
   Widgets.round(frame, 9, colors().line, "edge", "BACKGROUND", -5)
+  return frame
+end
+
+---What a card says while it has nothing to show: an icon, a title, a line of help and, if there is
+---something to do about it, a button. Place it with SetPoint("CENTER").
+---@param parent table
+---@param icon string file in Media/Icons
+---@param width number|nil
+---@return table Frame with :set(title, help, action, onClick)
+function Widgets.empty(parent, icon, width)
+  local frame = CreateFrame("Frame", nil, parent)
+  width = width or 360
+  frame:SetSize(width, 190)
+  local plate = CreateFrame("Frame", nil, frame)
+  plate:SetSize(52, 52)
+  plate:SetPoint("TOP")
+  local fill = Widgets.round(plate, 12, colors().zoneDim)
+  local glyph = plate:CreateTexture(nil, "ARTWORK")
+  glyph:SetSize(24, 24)
+  glyph:SetPoint("CENTER")
+  glyph:SetTexture(ns.Theme.media .. "Icons\\" .. icon)
+  local title = Widgets.label(frame, 16, colors().ink, "display")
+  title:SetPoint("TOP", 0, -68)
+  local help = Widgets.label(frame, 13, colors().mute)
+  help:SetPoint("TOP", 0, -94)
+  help:SetWidth(width)
+  help:SetJustifyH("CENTER")
+  help:SetWordWrap(true)
+  help:SetSpacing(4)
+  local act
+  local button = Widgets.button(frame, "", "primary", function()
+    act()
+  end)
+  button:SetPoint("TOP", help, "BOTTOM", 0, -16)
+
+  function frame.set(_, name, text, action, onClick)
+    fill:setColor(colors().zoneDim)
+    local tint = colors().zoneBright
+    glyph:SetVertexColor(tint[1], tint[2], tint[3])
+    title:SetText(name)
+    help:SetText(text)
+    act = onClick
+    button:SetShown(action ~= nil)
+    if action then
+      button:setText(action)
+    end
+  end
   return frame
 end
 

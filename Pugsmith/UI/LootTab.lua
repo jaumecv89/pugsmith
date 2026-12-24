@@ -10,7 +10,7 @@ local LEFT, RIGHT = 344, 712
 local ROW, ROW_RESERVE, ROW_NAME = 58, 52, 32
 local TRADE_WARNING = 900
 
-local importButton, clearButton, remindButton, softTitle, softDetail
+local cardTitle, importButton, clearButton, remindButton, softTitle, softDetail
 local missingTitle, missingList
 local steps
 local viewTabs, list, empty, sessionButton, exportButton
@@ -92,21 +92,28 @@ local function buildSteps(card)
   steps = CreateFrame("Frame", nil, card)
   steps:SetPoint("TOPLEFT", 16, -194)
   steps:SetSize(LEFT - 32, 230)
-  for index, text in ipairs({
+  local previous
+  local index = 0
+  for _, text in ipairs({
     L["Create the raid on softres.it and share its link."],
     L["Write the link in the Raid tab: Pugsmith sends it to whoever joins or asks."],
     L["Before the first boss, lock the list, export it and import it here."],
   }) do
-    local y = -(index - 1) * 66
+    local label = ns.Widgets.label(steps, 13, c().mute)
+    if previous then
+      label:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -20)
+    else
+      label:SetPoint("TOPLEFT", 42, -2)
+    end
+    previous = label
     local circle = CreateFrame("Frame", nil, steps)
     circle:SetSize(28, 28)
-    circle:SetPoint("TOPLEFT", 0, y)
+    circle:SetPoint("TOPLEFT", label, "TOPLEFT", -42, 2)
     ns.Widgets.round(circle, 9, c().zoneDim)
     local number = ns.Widgets.label(circle, 14, c().zoneBright, "display")
     number:SetPoint("CENTER")
+    index = index + 1
     number:SetText(index)
-    local label = ns.Widgets.label(steps, 13, c().mute)
-    label:SetPoint("TOPLEFT", 42, y - 2)
     label:SetWidth(LEFT - 76)
     label:SetWordWrap(true)
     label:SetSpacing(3)
@@ -118,9 +125,8 @@ local function buildSoftres(parent)
   local card = ns.Widgets.card(parent)
   card:SetPoint("TOPLEFT", 24, 0)
   card:SetSize(LEFT, 572)
-  local title = ns.Widgets.label(card, 15, c().ink, "display")
-  title:SetPoint("TOPLEFT", 16, -16)
-  title:SetText(L["Soft reserves"])
+  cardTitle = ns.Widgets.label(card, 15, c().ink, "display")
+  cardTitle:SetPoint("TOPLEFT", 16, -16)
   softTitle = ns.Widgets.label(card, 28, c().ink, "display")
   softTitle:SetPoint("TOPLEFT", 16, -48)
   softDetail = ns.Widgets.label(card, 13, c().mute)
@@ -175,15 +181,15 @@ local function buildDropRow(row)
   row.detail:SetWidth(330)
   row.badge = ns.Widgets.badge(row)
   row.time = ns.Widgets.label(row, 12, c().mute, "medium")
-  row.time:SetPoint("RIGHT", -214, 0)
+  row.time:SetPoint("RIGHT", -170, 0)
   row.roll = ns.Widgets.button(row, L["Roll"], "ghost", function()
     ns.LootMaster.roll(row.drop.id)
   end)
   row.roll:SetPoint("RIGHT", -10, 0)
-  row.disenchant = ns.Widgets.button(row, L["Disenchant"], "quiet", function()
-    ns.LootMaster.disenchant(row.drop.id)
+  row.give = ns.Widgets.button(row, L["Give"], "quiet", function()
+    ns.GiveWindow.open(row.drop.id)
   end)
-  row.disenchant:SetPoint("RIGHT", row.roll, "LEFT", -4, 0)
+  ns.Widgets.tip(row.give, L["Choose who gets it, or disenchant it."])
   row.undo = ns.Widgets.button(row, L["Undo"], "quiet", function()
     ns.LootMaster.undo(row.drop.id)
   end)
@@ -201,8 +207,16 @@ local function paintDrop(row, drop)
   row.name:SetText(drop.item.name)
   row.name:SetTextColor(ns.Theme.lighten(r, g, b, 0.35))
   local given = drop.status == "given"
-  for _, piece in ipairs({ row.roll, row.disenchant, row.time }) do
-    piece:SetShown(not given)
+  local council = PugsmithDB.plan.loot == "council"
+  row.time:SetShown(not given)
+  row.roll:SetShown(not given and not council)
+  row.give:SetShown(not given)
+  row.give:setKind(council and "ghost" or "quiet")
+  row.give:ClearAllPoints()
+  if council then
+    row.give:SetPoint("RIGHT", -10, 0)
+  else
+    row.give:SetPoint("RIGHT", row.roll, "LEFT", -4, 0)
   end
   row.undo:SetShown(given)
   row.winner:SetShown(given)
@@ -234,10 +248,15 @@ local function paintDrop(row, drop)
     row.badge:set("SR " .. #holders, "SR")
     row.detail:SetText(holdersText(holders, 3))
   else
-    row.detail:SetText((drop.boss and drop.boss .. "  ·  " or "") .. L["Nobody reserved it"])
+    local boss = drop.boss or L["Added by hand"]
+    row.detail:SetText(
+      PugsmithDB.plan.loot == "softres" and boss .. "  ·  " .. L["Nobody reserved it"] or boss
+    )
   end
   local left = drop.tradeUntil and drop.tradeUntil - time()
-  row.time:SetText(left and left > 0 and ns.Words.duration(left) or "")
+  row.time:SetText(
+    left and left > 0 and string.format(L["%s to trade it"], ns.Words.duration(left)) or ""
+  )
   row.time:SetTextColor(unpack(left and left < TRADE_WARNING and c().bad or c().mute))
 end
 
@@ -279,7 +298,9 @@ local function buildDrops(parent)
     { value = "given", label = L["Given"] },
     { value = "reserves", label = L["Reserves"] },
   }, function(value)
-    view = value
+    view, confirmEnd = value, false
+    list.toTop()
+    reserveList.toTop()
     LootTab.refresh()
   end)
   viewTabs:SetPoint("TOPLEFT", 12, -12)
@@ -311,11 +332,8 @@ local function buildDrops(parent)
   reserveList = ns.Widgets.list(card, ROW_RESERVE, buildReserveRow, paintReserve)
   reserveList:SetPoint("TOPLEFT", 6, -58)
   reserveList:SetSize(RIGHT - 12, 506)
-  empty = ns.Widgets.label(card, 13, c().mute)
-  empty:SetPoint("TOPLEFT", 20, -76)
-  empty:SetWidth(RIGHT - 60)
-  empty:SetWordWrap(true)
-  empty:SetSpacing(4)
+  empty = ns.Widgets.empty(card, "Loot", 420)
+  empty:SetPoint("CENTER", 0, -20)
 end
 
 function LootTab.build(parent)
@@ -323,7 +341,33 @@ function LootTab.build(parent)
   buildDrops(parent)
 end
 
+local OTHER_SYSTEM = {
+  msos = { "MS > OS", "/roll for main spec, /roll 99 for off spec." },
+  council = { "Loot council", "You decide who gets each drop: press Give." },
+  free = { "Free roll", "Everybody rolls once and the highest wins." },
+}
+
 local function refreshSoftres()
+  local other = OTHER_SYSTEM[PugsmithDB.plan.loot]
+  cardTitle:SetText(other and L["Loot rules"] or L["Soft reserves"])
+  if other then
+    softTitle:SetText(L[other[1]])
+    softDetail:SetText(L[other[2]] .. "\n" .. L["Change it in the Raid tab."])
+    for _, piece in ipairs({ importButton, clearButton, remindButton }) do
+      piece:Hide()
+    end
+    steps:Hide()
+    local rows = ns.Loot.received(ns.LootMaster.session())
+    for _, entry in ipairs(rows) do
+      entry.note = ns.Words.items(entry.count)
+    end
+    missingTitle:SetText(L["Received tonight"])
+    missingTitle:SetShown(#rows > 0)
+    missingList:SetShown(#rows > 0)
+    missingList:setItems(rows)
+    return
+  end
+  importButton:Show()
   local softres = PugsmithDB.softres
   local current = ns.LootMaster.view()
   importButton:setText(softres and L["Import again"] or L["Import from softres.it"])
@@ -362,20 +406,34 @@ local function refreshSoftres()
   missingList:setItems(rows)
 end
 
+-- title, help
 local EMPTY = {
-  drops = "Nothing to hand out. Open a boss's loot or Alt+click an item in your bags to add it.",
-  given = "Nothing given yet.",
-  reserves = "Import the soft reserve list to see who wants what.",
-  closed = "Start the session when the raid begins: epic drops are added as you open each boss.",
+  drops = {
+    "Nothing to hand out",
+    "Open a boss's loot, or Alt+click an item in your bags to add it.",
+  },
+  given = { "Nothing given yet", "Every item you give appears here, and can be undone." },
+  reserves = { "No list yet", "Import the soft reserve list to see who wants what." },
+  closed = {
+    "Ready for the first boss",
+    "Start the session when the raid begins: epic drops are added as you open each boss.",
+  },
 }
 
 local function refreshDrops()
   local running = ns.LootMaster.running()
+  local softres = PugsmithDB.plan.loot == "softres"
+  if view == "reserves" and not softres then
+    view = "drops"
+  end
+  viewTabs:setAvailable("reserves", softres)
   viewTabs:setValue(view)
   sessionButton:setText(
     not running and L["Start session"] or confirmEnd and L["End and forget?"] or L["End session"]
   )
-  sessionButton:setKind(not running and "primary" or "ghost")
+  -- First the list, then the session: one white button at a time.
+  local ready = not softres or PugsmithDB.softres ~= nil
+  sessionButton:setKind(not running and ready and "primary" or "ghost")
   exportButton:SetShown(running)
   local items
   if view == "reserves" then
@@ -389,7 +447,12 @@ local function refreshDrops()
   list:SetShown(view ~= "reserves")
   reserveList:SetShown(view == "reserves")
   empty:SetShown(#items == 0)
-  empty:SetText(L[EMPTY[not running and view ~= "reserves" and "closed" or view]])
+  local text = EMPTY[not running and view ~= "reserves" and "closed" or view]
+  empty:set(L[text[1]], L[text[2]])
+  for _, each in ipairs({ { "drops", "To hand out", "pending" }, { "given", "Given", "given" } }) do
+    local count = running and #ns.Loot.list(ns.LootMaster.session(), each[3]) or 0
+    viewTabs:setLabel(each[1], count > 0 and L[each[2]] .. "  " .. count or L[each[2]])
+  end
 end
 
 function LootTab.refresh()

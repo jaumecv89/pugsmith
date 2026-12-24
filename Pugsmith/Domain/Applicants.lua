@@ -46,16 +46,26 @@ end
 
 local MAX_MESSAGES = 20
 
+---Adds a line to the conversation.
+---@param applicant table
+---@param text string
+---@param now number
+---@param mine boolean|nil the player wrote it, or Pugsmith for them
+function Applicants.note(applicant, text, now, mine)
+  local messages = applicant.messages
+  messages[#messages + 1] = { text = text, at = now, mine = mine or nil }
+  if #messages > MAX_MESSAGES then
+    table.remove(messages, 1)
+  end
+end
+
 ---Adds what a whisper told us. A known fact is only replaced by a newer one.
 ---@param applicant table
 ---@param parsed table from WhisperParser.parse
 ---@param text string
 ---@param now number
 function Applicants.learn(applicant, parsed, text, now)
-  applicant.messages[#applicant.messages + 1] = { text = text, at = now }
-  if #applicant.messages > MAX_MESSAGES then
-    table.remove(applicant.messages, 1)
-  end
+  Applicants.note(applicant, text, now)
   applicant.lastAt = now
   -- The class the game reports beats the one typed.
   if not applicant.classKnown then
@@ -63,6 +73,7 @@ function Applicants.learn(applicant, parsed, text, now)
   end
   applicant.spec = parsed.spec or applicant.spec
   applicant.role = parsed.role or applicant.role
+  applicant.reach = parsed.reach or applicant.reach
   applicant.score = parsed.score or applicant.score
   applicant.achievement = parsed.achievement or applicant.achievement
   if not applicant.role and ns.WhisperParser.ONLY_DAMAGE[applicant.class] then
@@ -75,7 +86,12 @@ function Applicants.learn(applicant, parsed, text, now)
   end
 end
 
----What still has to be asked: "spec", "score", "achievement".
+-- The raid only wants melee, or only ranged.
+local function onlyOneReach(plan)
+  return plan.reach == "MELEE" or plan.reach == "RANGED"
+end
+
+---What still has to be asked: "spec", "reach", "score", "achievement".
 ---@param applicant table
 ---@param plan table
 ---@return string[]
@@ -83,6 +99,8 @@ function Applicants.missing(applicant, plan)
   local missing = {}
   if not applicant.role then
     missing[#missing + 1] = "spec"
+  elseif applicant.role == "DAMAGER" and onlyOneReach(plan) and not ns.Comp.reach(applicant) then
+    missing[#missing + 1] = "reach"
   end
   if plan.minScore > 0 and not applicant.score then
     missing[#missing + 1] = "score"
@@ -115,6 +133,12 @@ function Applicants.held(list, now, except)
 end
 
 local function hasRoom(applicant, needs, held)
+  if applicant.role == "DAMAGER" and needs.reach then
+    local reach = ns.Comp.reach(applicant)
+    if reach and reach ~= needs.reach then
+      return false
+    end
+  end
   if needs.total - held.total <= 0 then
     return false
   end

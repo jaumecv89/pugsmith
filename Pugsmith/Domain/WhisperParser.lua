@@ -103,6 +103,11 @@ local ROLE_WORDS = {
   DAMAGER = { "dps", "dd", "dmg", "damage", "deeps", "rdps", "mdps", "caster" },
 }
 
+local REACH_WORDS = {
+  MELEE = { "melee", "mele", "mdps", "meele" },
+  RANGED = { "ranged", "range", "rdps", "caster", "distancia" },
+}
+
 ---Classes with a single raid role: nobody needs to ask them.
 WhisperParser.ONLY_DAMAGE = { MAGE = true, ROGUE = true, HUNTER = true, WARLOCK = true }
 
@@ -138,6 +143,7 @@ local function set(words)
 end
 
 local CLASS_OF, ROLE_OF = lookup(CLASS_WORDS), lookup(ROLE_WORDS)
+local REACH_OF = lookup(REACH_WORDS)
 local INVITE, YES = set(INVITE_WORDS), set(YES_WORDS)
 local TOPIC_OF = {}
 for _, topic in ipairs(TOPIC_WORDS) do
@@ -205,7 +211,7 @@ end
 ---Reads one whisper.
 ---@param text string
 ---@param expects table|nil { score = boolean } what the player was just asked
----@return table { class, spec, role, score, achievement, invite, yes, no, topics, applies }
+---@return table { class, spec, role, reach, score, achievement, invite, yes, no, topics, applies }
 function WhisperParser.parse(text, expects)
   local result = { topics = {} }
   if type(text) ~= "string" then
@@ -220,6 +226,7 @@ function WhisperParser.parse(text, expects)
     words = words + 1
     result.class = result.class or CLASS_OF[word]
     result.role = result.role or ROLE_OF[word]
+    result.reach = result.reach or REACH_OF[word]
     spec = spec or SPEC_WORDS[word]
     result.invite = result.invite or INVITE[word]
     result.yes = result.yes or YES[word]
@@ -236,6 +243,9 @@ function WhisperParser.parse(text, expects)
     result.class = result.class or spec.class
     -- "prot warr dps?" is rare; "resto druid heal" is the norm: a role that is spelled out wins.
     result.role = result.role or spec.role
+  end
+  if result.reach then
+    result.role = result.role or "DAMAGER"
   end
   if clean:find("?", 1, true) or words <= SHORT_WORDS then
     for _, topic in ipairs(TOPIC_WORDS) do

@@ -37,7 +37,7 @@ Theme.colors = {
   hover = { 1, 1, 1, 0.07 },
   ink = hex("eef1f5"),
   mute = hex("9aa1ab"),
-  dim = hex("6b727c"),
+  dim = hex("7f8792"),
   onInk = hex("0b0d10"),
   zone = hex("f6a58f"),
   zoneBright = hex("fac7b8"),
@@ -55,6 +55,8 @@ Theme.colors = {
   TANK = hex("8fb8f0"),
   HEALER = hex("7fd49a"),
   DAMAGER = hex("f08a7a"),
+  MELEE = hex("f08a7a"),
+  RANGED = hex("bda5f5"),
 }
 
 ---Takes the accent from a raid. The colour tables keep their identity, so whoever holds one sees
@@ -97,6 +99,26 @@ function Theme.paint(texture, color)
   texture:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
 end
 
+-- Every font string drawn, to draw them again.
+local drawn = setmetatable({}, { __mode = "k" })
+
+local function redraw()
+  for fontString in pairs(drawn) do
+    local text = fontString:GetText()
+    if ns.Group.readable(text) and text ~= "" then
+      fontString:SetText("")
+      fontString:SetText(text)
+    end
+  end
+end
+
+---Writes every text again a moment after a window appears: on a font's first use the client can
+---leave whole texts blank, with the right width, until something sets them again.
+function Theme.settle()
+  C_Timer.After(0.1, redraw)
+  C_Timer.After(0.6, redraw)
+end
+
 ---Sets font, size and colour of a font string. `kind`: "display" (Bricolage Grotesque),
 ---"strong" / "medium" (Geist SemiBold / Medium), nil (Geist Regular).
 ---@param fontString table
@@ -109,6 +131,10 @@ function Theme.text(fontString, size, color, kind)
   -- A font file the client cannot read leaves the string without a font: use the game's.
   if not fontString:GetFont() then
     fontString:SetFont(Theme.fonts.fallback, size, "")
+  end
+  -- Text fields come through here too; theirs belongs to the player.
+  if fontString:GetObjectType() == "FontString" then
+    drawn[fontString] = true
   end
   fontString:SetShadowOffset(0, 0)
   fontString:SetTextColor(color[1], color[2], color[3], color[4] or 1)

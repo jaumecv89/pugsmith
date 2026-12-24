@@ -44,17 +44,28 @@ local WHISPERS = {
   { "Farol", "DRUID", { "inv" } },
 }
 
--- name, class, zone, comment, tank, healer, damage
+-- name, class, zone, comment, tank, healer, damage, playstyle, level
 local FINDER = {
   { "Vigía Norte", "WARRIOR", "Stormwind City", "", true, false, true },
-  { "Destello", "PALADIN", "Stormwind City", "holy, own flasks, all consumes", false, true, false },
-  { "Freija Mor", "MAGE", "Mount Hyjal", "Please no HR", false, false, true },
+  {
+    "Destello",
+    "PALADIN",
+    "Stormwind City",
+    "825gs + consumes + full prebis + know strat + have achievement",
+    false,
+    true,
+    false,
+    "FunSerious",
+  },
+  { "Freija Mor", "MAGE", "Mount Hyjal", "Please no HR", false, false, true, "FunRelaxed" },
   { "Corteza", "DRUID", "Ashenvale", "", true, true, false },
   { "Yeshol", "ROGUE", "Dustwallow Marsh", "Cleared last week, GS 830", false, false, true },
   { "Melodia", "SHAMAN", "Stormwind City", "resto / ele", false, true, true },
   { "Kerkos", "WARRIOR", "Mount Hyjal", "", false, false, true },
   { "Mirlo", "HUNTER", "Stormwind City", "tranq shot ready", false, false, true },
-  { "Ondina", "PRIEST", "Ironforge", "", false, true, false },
+  { "Ondina", "PRIEST", "Ironforge", "", false, true, false, "FunSerious", 19 },
+  { "Bravo Mar", "HUNTER", "Onyxia's Lair", "got consumes", false, false, true },
+  { "Zumaque", "DRUID", "Onyxia's Lair", "", false, false, true },
   { "Grillete", "WARLOCK", "Stormwind City", "", false, false, true },
 }
 
@@ -101,7 +112,10 @@ end
 function Simulator.members()
   for index, member in ipairs(members) do
     member.index = index
-    member.role = PugsmithDB.roles[member.key] or member.role
+    local role, reach = ns.Comp.split(PugsmithDB.roles[member.key])
+    if role then
+      member.role, member.reach = role, reach
+    end
   end
   return members
 end
@@ -124,7 +138,8 @@ function Simulator.finder()
       class = one[2],
       zone = one[3],
       comment = one[4],
-      level = 60,
+      level = one[9] or 60,
+      style = one[8],
       roles = { TANK = one[5], HEALER = one[6], DAMAGER = one[7] },
     }
   end
@@ -134,6 +149,9 @@ end
 ---A line Pugsmith would have sent.
 function Simulator.heard(text, channel, target)
   said[#said + 1] = { text = text, channel = channel, target = target }
+  if channel == "WHISPER" then
+    ns.Recruiter.sent(target, text)
+  end
   print(string.format("|cff9aa1ab[%s%s]|r %s", channel, target and " " .. target or "", text))
 end
 
@@ -255,7 +273,8 @@ ns.Events.subscribe("ROUND", function()
   end
 end)
 
-local KEPT = { "plan", "session", "softres", "links", "roles", "channels", "templates", "avoid" }
+local KEPT =
+  { "plan", "raidTexts", "session", "softres", "links", "roles", "channels", "templates", "avoid" }
 
 function Simulator.start()
   if Simulator.active then
@@ -275,6 +294,7 @@ function Simulator.start()
     add(unpack(one))
   end
   db.plan = ns.DB.cleanAccount({}).plan
+  db.raidTexts = {}
   db.plan.srLink = "https://softres.it/raid/test"
   db.plan.hardReserve = "Key to the Kingdom"
   db.plan.minScore = 700

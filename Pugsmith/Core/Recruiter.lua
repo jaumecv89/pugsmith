@@ -67,11 +67,18 @@ function Recruiter.needs()
   return ns.Comp.needs(plan(), Recruiter.counts())
 end
 
----Changes the plan. A new raid brings its size, and a new size its usual tanks and healers.
+---Changes the plan. A new raid brings its size, its own link and hard reserves; a new size its
+---usual tanks and healers.
 ---@param field string
 ---@param value any
 function Recruiter.setPlan(field, value)
   local current = plan()
+  if field == "raid" and value ~= current.raid then
+    local texts = PugsmithDB.raidTexts
+    texts[current.raid] = { srLink = current.srLink, hardReserve = current.hardReserve }
+    local own = texts[value] or {}
+    current.srLink, current.hardReserve = own.srLink or "", own.hardReserve or ""
+  end
   current[field] = value
   if field == "raid" then
     current.size = ns.Raids.get(value).size
@@ -90,6 +97,12 @@ function Recruiter.template(kind)
   return PugsmithDB.templates[kind] or ns.Templates.DEFAULTS[settings().chatLanguage][kind]
 end
 
+---The soft reserve link, or "" when there is none or the raid hands its loot out otherwise.
+---@return string
+function Recruiter.link()
+  return plan().loot == "softres" and plan().srLink or ""
+end
+
 ---The values of every %variable% now.
 ---@param extra table|nil
 ---@return table
@@ -104,7 +117,7 @@ function Recruiter.values(extra)
     count = counts.total,
     need = ns.Comp.needText(ns.Comp.needs(current, counts), words),
     loot = ns.Templates.lootText(current, language),
-    sr = current.srLink,
+    sr = Recruiter.link(),
     hr = current.hardReserve ~= "" and current.hardReserve or words.nothing,
     minscore = current.minScore,
     time = current.startTime ~= "" and current.startTime or words.soon,
@@ -134,9 +147,13 @@ local function wordsFor(applicant, missing)
   for _, what in ipairs(missing or {}) do
     asked[#asked + 1] = words[what]
   end
+  local kind = applicant.role or "DAMAGER"
+  if kind == "DAMAGER" and plan().reach ~= "ANY" then
+    kind = ns.Comp.reach(applicant) or kind
+  end
   return {
     missing = table.concat(asked, words["and"]),
-    role = words[applicant.role or "DAMAGER"][1],
+    role = words[kind][1],
     player = applicant.name,
   }
 end
@@ -156,7 +173,7 @@ local function answerTopics(applicant, topics)
   local now = time()
   for _, topic in ipairs(topics) do
     -- No link yet: "sr?" is answered with the loot rules.
-    local kind = topic == "sr" and plan().srLink == "" and "loot" or topic
+    local kind = topic == "sr" and Recruiter.link() == "" and "loot" or topic
     if ns.Applicants.mayAnswer(applicant, kind, now) then
       if ns.Chat.whisper(applicant.name, Recruiter.message(kind, wordsFor(applicant))) then
         applicant.topicAt[kind] = now
@@ -225,6 +242,7 @@ function Recruiter.heard(name, text, class)
   local parsed = ns.WhisperParser.parse(text, expects)
   local member = ns.Group.roster()[key]
   ns.Applicants.learn(applicant, parsed, text, now)
+  applicant.unread = true
   if member then
     applicant.status = "joined"
   elseif PugsmithDB.avoid[key] then
@@ -246,6 +264,27 @@ function Recruiter.heard(name, text, class)
     answerTopics(applicant, parsed.topics)
   end
   ns.Events.send("RECRUIT")
+end
+
+---@return boolean somebody still on the list wrote something the player has not opened
+function Recruiter.unread()
+  for _, applicant in pairs(applicants) do
+    if applicant.unread and applicant.status ~= "joined" and applicant.status ~= "dismissed" then
+      return true
+    end
+  end
+  return false
+end
+
+---A whisper went out, from Pugsmith or typed in the chat: it joins the conversation.
+---@param name string
+---@param text string
+function Recruiter.sent(name, text)
+  local applicant = applicants[ns.Group.key(name) or ""]
+  if applicant then
+    ns.Applicants.note(applicant, text, time(), true)
+    ns.Events.send("RECRUIT")
+  end
 end
 
 ---The game answered an invitation.
@@ -286,10 +325,12 @@ end
 
 ---Never invites or answers this player again (until taken off the list in Settings).
 ---@param key string
-function Recruiter.avoid(key)
+---@param name string|nil for somebody who never whispered
+function Recruiter.avoid(key, name)
   local applicant = applicants[key]
-  PugsmithDB.avoid[key] = { name = applicant and applicant.name or key, at = time() }
+  PugsmithDB.avoid[key] = { name = applicant and applicant.name or name or key, at = time() }
   Recruiter.dismiss(key)
+  ns.Events.send("RECRUIT")
 end
 
 local function fromFinder(player)
@@ -305,6 +346,9 @@ local function fromFinder(player)
     end
   end
   applicant.role = applicant.role or only or nil
+  for _, field in ipairs({ "score", "spec", "reach" }) do
+    applicant[field] = applicant[field] or player[field]
+  end
   return applicant
 end
 
@@ -317,6 +361,24 @@ function Recruiter.contact(player)
     applicant.lastAt = time()
   end
   ns.Events.send("RECRUIT")
+end
+
+---Whispers what the player typed.
+---@param key string
+---@param text string
+---@param player table|nil from Finder.results, for somebody who never whispered
+---@return boolean sent
+function Recruiter.say(key, text, player)
+  local applicant = applicants[key] or (player and fromFinder(player))
+  if not applicant or not ns.Chat.whisper(applicant.name, strtrim(text)) then
+    return false
+  end
+  if applicant.status == "chat" and not applicant.applied then
+    applicant.status = "contacted"
+  end
+  applicant.lastAt = time()
+  ns.Events.send("RECRUIT")
+  return true
 end
 
 ---Invites a player from the Group Finder straight away.
@@ -396,8 +458,26 @@ end
 
 ns.Events.subscribe("ROSTER", onRoster)
 
----Once a second: the ad's countdown, and invitations nobody answered.
+-- Posts the soft reserve link in raid chat every few minutes, until the loot session starts.
+local function repeatLink()
+  if
+    not plan().srRepeat
+    or Recruiter.link() == ""
+    or ns.LootMaster.running()
+    or time() - (PugsmithCharDB.linkAt or 0) < settings().linkMinutes * 60
+    or Recruiter.counts().total < 2
+    or not ns.Group.canInvite()
+    or ns.Chat.locked()
+  then
+    return
+  end
+  PugsmithCharDB.linkAt = time()
+  ns.Chat.group(Recruiter.message("srpost"))
+end
+
+---Once a second: the ad's countdown, the soft reserve link, and invitations nobody answered.
 function Recruiter.tick()
+  repeatLink()
   local wait = Recruiter.adWait()
   if wait == 0 and not adReady then
     adReady = true

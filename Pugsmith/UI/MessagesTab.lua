@@ -6,11 +6,26 @@ ns.MessagesTab = MessagesTab
 
 local L = ns.L
 local LEFT, RIGHT = 316, 740
-local ROW = 33
+local ROW = 24
+
+local SECTIONS = {
+  { "Finding people", "advert", "note", "scout", "ask", "invite", "full", "low", "grouped" },
+  { "Answers", "need", "sr", "hr", "loot", "time" },
+  { "In the raid", "rules", "srpost", "remind", "rollsr", "rollopen", "rollfree", "award" },
+}
+local rows = {}
+for _, section in ipairs(SECTIONS) do
+  rows[#rows + 1] = { header = section[1] }
+  for index = 2, #section do
+    rows[#rows + 1] = { kind = section[index] }
+  end
+end
+
+local variableChips = {}
 
 local selected = "advert"
 local kinds, title, when, editor, preview, size, restore
-local channelCard, channelChips, channelEmpty = nil, {}, nil
+local channelCard, channelChips, channelEmpty, channelHelp = nil, {}, nil, nil
 local languageChips = {}
 
 local function c()
@@ -56,6 +71,8 @@ local function buildKinds(parent)
   kinds = ns.Widgets.list(card, ROW, function(row)
     ns.Widgets.hoverRow(row)
     row.on = ns.Widgets.round(row, 6, c().zoneDim, "fill", "BACKGROUND", -3)
+    row.header = ns.Widgets.label(row, 11, c().dim, "medium")
+    row.header:SetPoint("BOTTOMLEFT", 12, 4)
     row.label = ns.Widgets.label(row, 13, c().ink, "medium")
     row.label:SetPoint("LEFT", 12, 0)
     row.edited = ns.Widgets.label(row, 11, c().dim)
@@ -64,8 +81,17 @@ local function buildKinds(parent)
     row:SetScript("OnClick", function()
       choose(row.kind)
     end)
-  end, function(row, kind)
+  end, function(row, item)
+    local kind = item.kind
     row.kind = kind
+    row:EnableMouse(kind ~= nil)
+    row.header:SetText(item.header and L[item.header] or "")
+    row.label:SetShown(kind ~= nil)
+    if not kind then
+      row.on:setShown(false)
+      row.edited:Hide()
+      return
+    end
     row.on:setColor(c().zoneDim)
     row.on:setShown(kind == selected)
     row.label:SetText((ns.Words.message(kind)))
@@ -94,18 +120,13 @@ local function buildEditor(parent)
   })
   editor:SetPoint("TOPLEFT", 18, -74)
 
-  local x, y = 18, -170
   for _, variable in ipairs(ns.Templates.VARIABLES) do
     local chip = ns.Widgets.chip(card, "%" .. variable .. "%", function()
       editor.box:SetFocus()
       editor.box:Insert("%" .. variable .. "%")
       paintPreview(editor:text())
     end)
-    if x + chip:GetWidth() > RIGHT - 18 then
-      x, y = 18, y - 34
-    end
-    chip:SetPoint("TOPLEFT", x, y)
-    x = x + chip:GetWidth() + 6
+    variableChips[variable] = chip
   end
 
   local heading = ns.Widgets.heading(card, L["What they read"])
@@ -148,15 +169,30 @@ local function buildChannels(parent)
   local heading = ns.Widgets.label(channelCard, 15, c().ink, "display")
   heading:SetPoint("TOPLEFT", 18, -16)
   heading:SetText(L["Where the ad goes"])
-  local help = ns.Widgets.label(channelCard, 13, c().mute)
-  help:SetPoint("TOPLEFT", 18, -40)
-  help:SetWidth(RIGHT - 36)
-  help:SetText(
-    L["The game only lets you post with a click or a key: use Post ad or its key binding."]
-  )
+  channelHelp = ns.Widgets.label(channelCard, 13, c().mute)
+  channelHelp:SetPoint("TOPLEFT", 18, -40)
+  channelHelp:SetWidth(RIGHT - 36)
   channelEmpty = ns.Widgets.label(channelCard, 13, c().dim)
   channelEmpty:SetPoint("TOPLEFT", 18, -74)
   channelEmpty:SetText(L["You are not in any channel."])
+end
+
+-- Only the variables this message fills in.
+local function paintVariables()
+  local usable = ns.Templates.usable(selected)
+  local x, y = 18, -170
+  for _, variable in ipairs(ns.Templates.VARIABLES) do
+    local chip = variableChips[variable]
+    chip:SetShown(usable[variable])
+    if usable[variable] then
+      if x + chip:GetWidth() > RIGHT - 18 then
+        x, y = 18, y - 34
+      end
+      chip:ClearAllPoints()
+      chip:SetPoint("TOPLEFT", x, y)
+      x = x + chip:GetWidth() + 6
+    end
+  end
 end
 
 local function paintChannels()
@@ -169,13 +205,14 @@ local function paintChannels()
         local name = channelChips[index].channel
         PugsmithDB.channels[name] = not PugsmithDB.channels[name] or nil
         MessagesTab.refresh()
+        ns.Events.send("AD")
       end)
       channelChips[index] = chip
     end
     chip:SetShown(channel ~= nil)
     if channel then
       chip.channel = channel.name
-      chip:setText(channel.id .. ". " .. channel.name)
+      chip:setText(channel.id .. ". " .. (channel.label or channel.name))
       chip:setOn(PugsmithDB.channels[channel.name] == true)
       if x + chip:GetWidth() > RIGHT - 18 then
         x, y = 18, y - 34
@@ -186,6 +223,12 @@ local function paintChannels()
     end
   end
   channelEmpty:SetShown(#channels == 0)
+  local none = #channels > 0 and #ns.Recruiter.adChannels() == 0
+  channelHelp:SetText(
+    none and L["Choose at least one channel: the ad has nowhere to go yet."]
+      or L["The game only lets you post with a click or a key: use Post ad or its key binding."]
+  )
+  channelHelp:SetTextColor(unpack(none and c().warn or c().mute))
 end
 
 function MessagesTab.build(parent)
@@ -195,7 +238,8 @@ function MessagesTab.build(parent)
 end
 
 function MessagesTab.refresh()
-  kinds:setItems(ns.Templates.ORDER)
+  kinds:setItems(rows)
+  paintVariables()
   local name, moment = ns.Words.message(selected)
   title:SetText(name)
   when:SetText(moment)

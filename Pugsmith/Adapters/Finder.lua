@@ -87,6 +87,16 @@ function Finder.search()
   return true
 end
 
+-- The enum's name of a playstyle, or nil.
+local function styleName(value)
+  value = field(value, nil)
+  for name, number in pairs(Enum and Enum.LFGEntryGeneralPlaystyle or {}) do
+    if number == value and name ~= "None" then
+      return name
+    end
+  end
+end
+
 -- One player who signed up alone, or nil for groups and for the player's own listing.
 local function readPlayer(id)
   local info = C_LFGList.GetSearchResultInfo(id)
@@ -109,6 +119,7 @@ local function readPlayer(id)
     level = field(player.level),
     zone = field(player.areaName),
     comment = field(info.comment, ""),
+    style = styleName(info.generalPlaystyle),
     roles = {
       TANK = field(offered.tank, false),
       HEALER = field(offered.healer, false),
@@ -169,6 +180,54 @@ function Finder.listed()
   return C_LFGList and C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo() or false
 end
 
+---What the listing says now, as the game has it.
+---@return table|nil { style = a name in Enum.LFGEntryGeneralPlaystyle or nil, note = text, "" for
+---none, or nil when it cannot be read }
+function Finder.listing()
+  if not Finder.listed() then
+    return nil
+  end
+  if ns.Simulator.active then
+    return { style = PugsmithDB.plan.playstyle, note = "" }
+  end
+  local entry = C_LFGList.GetActiveEntryInfo() or {}
+  return { style = styleName(entry.generalPlaystyle), note = field(entry.comment, nil) }
+end
+
+-- What the raid is listed with, or nil when the game has no activity for it.
+local function listingData()
+  local _, activities = Finder.activities(ns.Raids.get(PugsmithDB.plan.raid))
+  if not activities then
+    return nil
+  end
+  -- The game asks every listing for a playstyle.
+  local styles = Enum and Enum.LFGEntryGeneralPlaystyle
+  return {
+    activityIDs = activities,
+    newPlayerFriendly = false,
+    generalPlaystyle = styles and (styles[PugsmithDB.plan.playstyle] or styles.FunSerious),
+  }
+end
+
+---Sends the listing again with the plan's raid and playstyle, and the note typed in the game's
+---window. From a click only.
+---@return string|nil problem "activity" or "refused"
+function Finder.updateListing()
+  if ns.Simulator.active then
+    ns.Events.send("FINDER")
+    return nil
+  end
+  local data = listingData()
+  if not data then
+    return "activity"
+  end
+  -- What the player chose in the game's window stays.
+  local entry = C_LFGList.GetActiveEntryInfo() or {}
+  data.voiceMode = field(entry.voiceMode, nil)
+  data.newPlayerFriendly = field(entry.newPlayerFriendly, false)
+  return not pcall(C_LFGList.UpdateListing, data) and "refused" or nil
+end
+
 ---Lists the raid in the Group Finder, or takes the listing down. From a click only. The game does
 ---not let an addon write the listing's note.
 ---@return string|nil problem "activity" or "refused"
@@ -182,12 +241,11 @@ function Finder.toggleListing()
     C_LFGList.RemoveListing()
     return nil
   end
-  local _, activities = Finder.activities(ns.Raids.get(PugsmithDB.plan.raid))
-  if not activities then
+  local data = listingData()
+  if not data then
     return "activity"
   end
-  local ok = pcall(C_LFGList.CreateListing, { activityIDs = activities, newPlayerFriendly = false })
-  return not ok and "refused" or nil
+  return not pcall(C_LFGList.CreateListing, data) and "refused" or nil
 end
 
 ns.Events.on("LFG_LIST_ACTIVE_ENTRY_UPDATE", function()

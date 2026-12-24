@@ -11,6 +11,7 @@ local L = ns.L
 local window, icon, name, detail, bar, seconds, rolls, empty
 local give, stop, open
 local ranked = {}
+local plusOnes
 
 local function c()
   return ns.Theme.colors
@@ -24,7 +25,9 @@ local function buildRow(row)
   row.icon:SetPoint("LEFT", 30, 0)
   row.name = ns.Widgets.label(row, 14, c().ink, "strong")
   row.name:SetPoint("LEFT", 64, 0)
-  row.name:SetWidth(150)
+  row.name:SetWidth(128)
+  row.plus = ns.Widgets.label(row, 12, c().warn, "medium")
+  row.plus:SetPoint("RIGHT", row, "LEFT", 218, 0)
   row.badge = ns.Widgets.badge(row)
   row.badge:SetPoint("LEFT", 224, 0)
   row.value = ns.Widgets.label(row, 18, c().ink, "display")
@@ -44,7 +47,11 @@ local function paintRow(row, roll, index)
   row.icon:setClass(class)
   row.name:SetText(roll.name)
   row.name:SetTextColor(ns.Widgets.classColor(class))
+  -- Why a higher roll can be below a lower one.
+  local plus = plusOnes and roll.kind == "MS" and plusOnes[roll.key]
+  row.plus:SetText(plus and "+" .. plus or "")
   row.badge:set(roll.kind, roll.kind)
+  row.badge:SetShown(roll.kind ~= "ROLL")
   row.value:SetText(roll.value)
   row.value:SetTextColor(unpack(index == 1 and c().zoneBright or c().ink))
 end
@@ -121,12 +128,15 @@ local function paint()
   name:SetTextColor(ns.Theme.lighten(r, g, b, 0.35))
   local tie
   ranked, tie = ns.LootMaster.ranking()
+  plusOnes = ns.LootMaster.plus()
   if round.holders then
     local count = 0
     for _ in pairs(round.holders) do
       count = count + 1
     end
     detail:SetText(string.format(L["Reserved: %d players may roll"], count))
+  elseif round.free then
+    detail:SetText(L["Everybody rolls once and the highest wins."])
   else
     detail:SetText(L["/roll main spec · /roll 99 off spec"])
   end

@@ -11,7 +11,7 @@ the loot of the night in the same window.
 ## What it does
 
 **Raid.** Choose Onyxia, Hyjal or Barrow Deeps, the size, tanks and healers, a minimum gear score
-and the loot rules. The eight groups show who is there and which places are free. Click two raiders
+and the loot system: soft reserves, MS > OS, loot council or free roll. The eight groups show who is there and which places are free. Click two raiders
 to swap them, or let Pugsmith arrange everybody: a healer per group, tanks and melee first.
 
 **Autopilot.** Reads "resto sham 812 gs inv" and knows class, role and gear score, in English and
@@ -21,16 +21,22 @@ Spanish.
 - *Replies and invites*: also invites whoever fits and turns the party into a raid. When a role is
   full, people wait in a list and are taken in order as places open. It stops when the raid is full.
 
-**Group Finder.** Everybody who signed up alone for your raid, by role, with Ask and Invite buttons.
+**Group Finder.** Everybody who signed up alone for your raid, the roles you are missing first, melee
+and ranged apart. Choose somebody to read their note, talk to them and invite them. The same goes for
+whoever whispers.
+
+**Melee or ranged.** The raid shows how many it has of each, and the ad and the autopilot can look for
+only one of them.
 
 ![The Recruit tab](docs/recruit.png)
 
 **Channel ad.** Written from the plan ("LFM Onyxia 40 (24/40) - need 1 tank, 3 healers…"), so it
 always says what is missing now.
 
-**Loot with softres.it.** Paste the Gargul or CSV export. Names are matched with the raid, typos
+**Loot.** With softres.it, the link can repeat itself in raid chat until you start; then paste the Gargul or CSV export. Names are matched with the raid, typos
 included. Each drop shows who reserved it, only they can roll, and the window ranks the rolls.
-Without reserves it is `/roll` for main spec and `/roll 99` for off spec, with optional +1.
+Items nobody reserved, and MS > OS raids, use `/roll` for main spec and `/roll 99` for off spec,
+with optional +1. With a loot council, or whenever you want, you choose who gets the item.
 
 ![The Loot tab](docs/loot.png)
 
@@ -58,7 +64,8 @@ Without reserves it is `/roll` for main spec and `/roll 99` for off spec, with o
 
 - **Channel ads need a click or a key press.** Pugsmith cannot post by itself; it counts down and
   tells you when to press again. There is a key binding for it.
-- **Group Finder searches need a click** too, and addons cannot write a listing's note.
+- **Group Finder searches need a click** too, and addons cannot write a listing's note, nor can
+  it be pasted: a card beside the game's window shows the one to type.
 - **During boss fights** the game hides chat from addons: those whispers are not answered.
 - **Items are traded by you.** Pugsmith decides and announces who gets them.
 

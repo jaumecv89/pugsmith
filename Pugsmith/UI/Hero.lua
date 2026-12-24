@@ -6,8 +6,11 @@ local Hero = {}
 ns.Hero = Hero
 
 local L = ns.L
-local METER = 100
+local METER = 112
 local title, subtitle, autopilot, post
+-- The ad is the main thing to do on these tabs; the others have a white button of their own.
+local AD_TABS = { raid = true, messages = true }
+local tab
 local meters = {}
 
 local MODES = {
@@ -55,9 +58,9 @@ function Hero.build(parent)
   title:SetPoint("TOPLEFT", 24, -18)
   subtitle = ns.Widgets.label(parent, 13, c().mute)
   subtitle:SetPoint("TOPLEFT", 24, -52)
-  subtitle:SetWidth(306)
+  subtitle:SetWidth(290)
   for index, role in ipairs(ns.Comp.ROLES) do
-    buildMeter(parent, role, 340 + (index - 1) * (METER + 14))
+    buildMeter(parent, role, 326 + (index - 1) * (METER + 16))
   end
 
   post = ns.Widgets.button(parent, L["Post ad"], "primary", Hero.post)
@@ -72,8 +75,7 @@ function Hero.build(parent)
   end
   autopilot = ns.Widgets.tabs(parent, options, function(mode)
     ns.Recruiter.setMode(mode)
-  end)
-  autopilot:SetScale(0.88)
+  end, { size = 12, height = 30, pad = 20 })
   autopilot:SetPoint("RIGHT", post, "LEFT", -14, 0)
   local heading = ns.Widgets.label(parent, 11, c().mute, "medium")
   heading:SetPoint("BOTTOMLEFT", autopilot, "TOPLEFT", 4, 5)
@@ -92,20 +94,40 @@ local function paintAd()
     post:setText(L["Post ad"])
     post:setEnabled(true)
   end
+  -- A full raid has nothing to advertise: the button stays, but no longer calls for a click.
+  -- Neither does one with no channel to go to, where the channels are chosen.
+  local calls = AD_TABS[tab]
+    and ns.Recruiter.needs().total > 0
+    and (tab ~= "messages" or #ns.Recruiter.adChannels() > 0)
+  post:setKind(calls and "primary" or "ghost")
   post:SetWidth(96)
 end
 
-function Hero.refresh()
+---@param current string the tab on screen
+function Hero.refresh(current)
+  tab = current
   local plan = PugsmithDB.plan
   local counts = ns.Recruiter.counts()
   local needs = ns.Comp.needs(plan, counts)
   local targets = ns.Comp.targets(plan)
   title:SetText(ns.Raids.get(plan.raid).name)
   local count = string.format("%d / %d", counts.total, plan.size)
-  subtitle:SetText(
-    needs.total == 0 and count .. "  ·  " .. L["The raid is full"]
-      or count .. "  ·  " .. string.format(L["missing %s"], ns.Words.needs(needs))
-  )
+  local extra = counts.total - plan.size
+  local text = string.format(L["missing %s"], ns.Words.needs(needs))
+  if extra > 0 then
+    text = string.format(L["%d more than fit"], extra)
+  elseif needs.total == 0 then
+    -- Every place is taken, maybe not by the right roles.
+    local short = { TANK = 0, HEALER = 0, DAMAGER = 0 }
+    for _, role in ipairs({ "TANK", "HEALER" }) do
+      short[role] = math.max(0, targets[role] - counts[role])
+    end
+    text = short.TANK + short.HEALER > 0
+        and string.format(L["full, but missing %s"], ns.Words.needs(short))
+      or L["The raid is full"]
+  end
+  subtitle:SetText(count .. "  ·  " .. text)
+  subtitle:SetTextColor(unpack(extra > 0 and c().warn or c().mute))
   for role, meter in pairs(meters) do
     meter.value:SetText(counts[role] .. "/" .. targets[role])
     meter.bar:setValue(targets[role] > 0 and counts[role] / targets[role] or 1, c()[role])

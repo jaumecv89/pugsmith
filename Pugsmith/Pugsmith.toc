@@ -26,6 +26,7 @@ Domain\Json.lua
 Domain\SoftRes.lua
 Domain\Loot.lua
 Domain\RollText.lua
+Domain\FinderList.lua
 
 Data\Raids.lua
 Data\DB.lua
@@ -49,13 +50,17 @@ UI\Dialog.lua
 UI\Hero.lua
 UI\MainWindow.lua
 UI\RaidTab.lua
+UI\PersonCard.lua
 UI\RecruitTab.lua
 UI\LootTab.lua
 UI\RollWindow.lua
+UI\GiveWindow.lua
 UI\MessagesTab.lua
 UI\SettingsTab.lua
 UI\Toast.lua
 UI\MinimapButton.lua
+UI\FinderCard.lua
+UI\FinderTab.lua
 
 Core\Commands.lua
 Core\Init.lua
