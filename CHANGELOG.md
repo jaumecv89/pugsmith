@@ -22,6 +22,7 @@
 - Ask moves on to the next player for a role you are missing.
 - Buttons, fields, tabs and rows light up clearly under the mouse and stay lit; texts are easier to
   read; clearing the soft reserves asks first.
+- A new logo: a hammer made of the five places of a group, one still to fill.
 - A button to leave test mode at the top of the window.
 - Raids are listed in the Group Finder with a playstyle, which the game now requires.
 - The Loot tab shows who has received what tonight, and so does the window to give a drop, which

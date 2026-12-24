@@ -6,7 +6,7 @@ import { encodeTga } from "./tga.mjs";
 
 const MEDIA = new URL("../Pugsmith/Media/", import.meta.url);
 
-// A pug whose forehead mark is a smith's hammer.
+// A smith's hammer made of the five places of a group, one still to fill.
 const LOGO = readFileSync(new URL("../docs/logo.svg", import.meta.url), "utf8");
 
 const line = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
