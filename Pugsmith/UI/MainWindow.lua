@@ -35,17 +35,21 @@ local function paint()
   local id = selected()
   tabs:setValue(id)
   window.header.badge:SetShown(ns.Simulator.active)
-  ns.Hero.refresh()
+  window.header.leave:SetShown(ns.Simulator.active)
+  ns.Hero.refresh(id)
   if not built[id] then
     local frame = CreateFrame("Frame", nil, body)
     frame:SetAllPoints()
     built[id] = frame
     modules[id].build(frame)
+    ns.Theme.settle()
   end
   for tabId, frame in pairs(built) do
     frame:SetShown(tabId == id)
   end
   modules[id].refresh()
+  tabs:setDot("recruit", id ~= "recruit" and ns.Recruiter.unread())
+  tabs:setDot("loot", id ~= "loot" and #ns.LootMaster.pending() > 0)
 end
 
 local function applyRaid()
@@ -88,7 +92,9 @@ local function build()
   end)
   tabs:SetPoint("LEFT", header.title, "RIGHT", 24, 0)
   header.badge:ClearAllPoints()
-  header.badge:SetPoint("RIGHT", header.close, "LEFT", -12, 0)
+  header.leave = ns.Widgets.button(header, L["Leave test mode"], "ghost", ns.Simulator.stop)
+  header.leave:SetPoint("RIGHT", header.close, "LEFT", -10, 0)
+  header.badge:SetPoint("RIGHT", header.leave, "LEFT", -10, 0)
 
   local hero = CreateFrame("Frame", nil, window)
   hero:SetPoint("TOPLEFT", 0, -HEADER)

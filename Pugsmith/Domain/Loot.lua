@@ -4,7 +4,11 @@ local _, ns = ...
 local Loot = {}
 ns.Loot = Loot
 
-local TYPE_ORDER = { SR = 1, MS = 2, OS = 3 }
+-- How a raid hands out its loot: reserves first, main spec over off spec, the leader decides, or
+-- one roll for everybody.
+Loot.SYSTEMS = { "softres", "msos", "council", "free" }
+
+local TYPE_ORDER = { SR = 1, MS = 2, OS = 3, ROLL = 4 }
 
 ---Which roll a range stands for: 1-100 is main spec, 1-99 off spec.
 ---@param min number
@@ -18,8 +22,9 @@ function Loot.classify(min, max)
 end
 
 ---Adds a roll to a round. With reserves only their owners count, as many rolls as reserves they
----have; the best one stands. Without reserves everybody has one roll.
----@param round table { holders = {key = count}|nil, rolls = {}, used = {} }
+---have; the best one stands. Without reserves everybody has one roll, and in a free round only
+---1-100 counts.
+---@param round table { holders = {key = count}|nil, free, rolls = {}, used = {} }
 ---@param key string
 ---@param name string
 ---@param value number
@@ -39,6 +44,11 @@ function Loot.addRoll(round, key, name, value, min, max)
       return false, "reserve"
     end
     kind = "SR"
+  elseif round.free then
+    if kind ~= "MS" then
+      return false, "range"
+    end
+    kind = "ROLL"
   end
   local used = round.used[key] or 0
   if used >= allowed then
@@ -143,7 +153,8 @@ function Loot.find(session, id)
   end
 end
 
----Gives a drop to somebody. kind: "SR", "MS", "OS" or "GIVEN" (by hand); "DE" disenchants it.
+---Gives a drop to somebody. kind: "SR", "MS", "OS", "ROLL" (free) or "GIVEN" (by hand); "DE"
+---disenchants it.
 function Loot.award(drop, winner, kind, value, now)
   drop.status = "given"
   drop.winner = winner
@@ -168,6 +179,32 @@ function Loot.plusOnes(session)
     end
   end
   return plus
+end
+
+---Who got what tonight, whatever the way, most items first.
+---@param session table|nil
+---@return table[] { key, name, class, count }
+function Loot.received(session)
+  local list, byKey = {}, {}
+  for _, drop in ipairs(session and session.drops or {}) do
+    local winner = drop.status == "given" and drop.winner
+    if winner then
+      local entry = byKey[winner.key]
+      if not entry then
+        entry = { key = winner.key, name = winner.name, class = winner.class, count = 0 }
+        byKey[winner.key] = entry
+        list[#list + 1] = entry
+      end
+      entry.count = entry.count + 1
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.count ~= b.count then
+      return a.count > b.count
+    end
+    return a.key < b.key
+  end)
+  return list
 end
 
 ---Drops in one state, the ones about to stay soulbound first, then the oldest.

@@ -10,6 +10,7 @@ Templates.MAX_BYTES = 255
 -- Every message, in the order the Messages tab lists them.
 Templates.ORDER = {
   "advert",
+  "note",
   "scout",
   "ask",
   "invite",
@@ -22,9 +23,11 @@ Templates.ORDER = {
   "loot",
   "time",
   "rules",
+  "srpost",
   "remind",
   "rollsr",
   "rollopen",
+  "rollfree",
   "award",
 }
 
@@ -45,9 +48,45 @@ Templates.VARIABLES = {
   "player",
 }
 
+-- The variables that only mean something in some messages; the rest work in all of them.
+local ONLY_IN = {
+  missing = { ask = true },
+  item = { rollsr = true, rollopen = true, rollfree = true, award = true },
+  players = { rollsr = true },
+  player = { award = true },
+  role = {},
+}
+for _, kind in ipairs({
+  "scout",
+  "ask",
+  "invite",
+  "full",
+  "low",
+  "grouped",
+  "need",
+  "sr",
+  "hr",
+  "loot",
+  "time",
+}) do
+  ONLY_IN.role[kind], ONLY_IN.player[kind] = true, true
+end
+
+---The variables a message can use.
+---@param kind string
+---@return table<string, boolean>
+function Templates.usable(kind)
+  local usable = {}
+  for _, name in ipairs(Templates.VARIABLES) do
+    usable[name] = not ONLY_IN[name] or ONLY_IN[name][kind] == true
+  end
+  return usable
+end
+
 Templates.DEFAULTS = {
   en = {
-    advert = "LFM %raid% %size% (%count%/%size%) - need %need% - %loot% - whisper class, spec and GS",
+    advert = "LFM %raid% (%count%/%size%) - need %need% - %loot% - whisper class, spec and GS",
+    note = "LFM %raid% - %loot% - w me class + GS",
     scout = "Hi! Want to join %raid%? %count%/%size%, %loot%. Whisper me your spec and GS for an invite",
     ask = "Hi! What's your %missing%?",
     invite = "Inviting! %loot% %sr%",
@@ -60,13 +99,16 @@ Templates.DEFAULTS = {
     loot = "Loot: %loot%",
     time = "We start %time%. Right now %count%/%size%, need %need%",
     rules = "Loot rules: %loot%. %sr%",
+    srpost = "Soft reserve before we start: %sr%",
     remind = "You have no soft reserve yet: %sr%",
     rollsr = "%item% is soft reserved: %players% /roll",
     rollopen = "%item% - /roll for main spec, /roll 99 for off spec",
+    rollfree = "%item% - everybody /roll",
     award = "%item% goes to %player%",
   },
   es = {
-    advert = "LFM %raid% %size% (%count%/%size%) - buscamos %need% - %loot% - susurra clase, spec y GS",
+    advert = "LFM %raid% (%count%/%size%) - buscamos %need% - %loot% - susurra clase, spec y GS",
+    note = "LFM %raid% - %loot% - susurra clase + GS",
     scout = "¡Hola! ¿Te vienes a %raid%? %count%/%size%, %loot%. Susúrrame spec y GS y te invito",
     ask = "¡Hola! ¿Me dices %missing%?",
     invite = "¡Te invito! %loot% %sr%",
@@ -79,9 +121,11 @@ Templates.DEFAULTS = {
     loot = "Loot: %loot%",
     time = "Empezamos %time%. Ahora mismo %count%/%size%, buscamos %need%",
     rules = "Reglas de loot: %loot%. %sr%",
+    srpost = "Haz tu reserva antes de empezar: %sr%",
     remind = "Todavía no tienes reserva: %sr%",
     rollsr = "%item% está reservado: %players% /roll",
     rollopen = "%item% - /roll para main spec, /roll 99 para off spec",
+    rollfree = "%item% - /roll todos",
     award = "%item% es para %player%",
   },
 }
@@ -92,8 +136,11 @@ Templates.WORDS = {
     TANK = { "tank", "tanks" },
     HEALER = { "healer", "healers" },
     DAMAGER = { "dps", "dps" },
+    MELEE = { "melee dps", "melee dps" },
+    RANGED = { "ranged dps", "ranged dps" },
     none = "nobody else",
     spec = "class and role",
+    reach = "spec, melee or ranged",
     score = "gear score",
     achievement = "achievement link",
     ["and"] = " and ",
@@ -108,8 +155,11 @@ Templates.WORDS = {
     TANK = { "tanque", "tanques" },
     HEALER = { "healer", "healers" },
     DAMAGER = { "dps", "dps" },
+    MELEE = { "dps melee", "dps melee" },
+    RANGED = { "dps ranged", "dps ranged" },
     none = "a nadie más",
     spec = "clase y rol",
+    reach = "spec, melee o ranged",
     score = "gear score",
     achievement = "el logro",
     ["and"] = " y ",
@@ -129,16 +179,13 @@ Templates.WORDS = {
 function Templates.lootText(plan, language)
   local words = Templates.WORDS[language]
   local parts = {}
-  if plan.softReserve then
+  if plan.loot == "softres" then
     parts[#parts + 1] = plan.reserves .. " SR"
   end
-  if plan.council then
-    parts[#parts + 1] = words.council
-  elseif plan.msos then
+  if plan.loot == "softres" or plan.loot == "msos" then
     parts[#parts + 1] = words.msos .. (plan.plusOne and " " .. words.plus or "")
-  end
-  if #parts == 0 then
-    parts[1] = words.free
+  else
+    parts[#parts + 1] = words[plan.loot]
   end
   if plan.hardReserve ~= "" then
     parts[#parts + 1] = "HR: " .. plan.hardReserve

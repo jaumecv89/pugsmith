@@ -26,6 +26,13 @@ ns.Events.on("CHAT_MSG_WHISPER", function(_, text, sender, ...)
   ns.Recruiter.heard(ns.Group.clean(sender), text, class)
 end)
 
+-- What the player or Pugsmith wrote, once the game has sent it.
+ns.Events.on("CHAT_MSG_WHISPER_INFORM", function(_, text, target)
+  if readable(text) and readable(target) then
+    ns.Recruiter.sent(ns.Group.clean(target), text)
+  end
+end)
+
 -- The client's own sentences, so every language works.
 local ANSWERS = {
   { "ERR_ALREADY_IN_GROUP_S", "grouped" },

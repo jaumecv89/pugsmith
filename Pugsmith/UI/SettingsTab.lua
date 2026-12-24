@@ -27,7 +27,7 @@ local function card(parent, title, x, y, height)
   return frame
 end
 
-local function toggle(parent, field, text, y, onChange)
+local function toggle(parent, field, text, y, onChange, x)
   local control = ns.Widgets.toggle(parent, text, function()
     settings()[field] = not settings()[field]
     if onChange then
@@ -35,7 +35,7 @@ local function toggle(parent, field, text, y, onChange)
     end
     SettingsTab.refresh()
   end)
-  control:SetPoint("TOPLEFT", 18, y)
+  control:SetPoint("TOPLEFT", x or 18, y)
   toggles[field] = control
 end
 
@@ -70,9 +70,8 @@ local function buildAvoid(parent)
   avoidEmpty:SetPoint("TOPLEFT", 18, -48)
   avoidEmpty:SetWidth(COLUMN - 36)
   avoidEmpty:SetWordWrap(true)
-  avoidEmpty:SetText(L["Nobody. Shift+click the cross of a whisper to add its player."])
+  avoidEmpty:SetText(L["Nobody. Choose somebody in Recruit and press Never invite."])
   avoidList = ns.Widgets.list(frame, 34, function(row)
-    ns.Widgets.hoverRow(row)
     row.name = ns.Widgets.label(row, 13, c().ink, "medium")
     row.name:SetPoint("LEFT", 12, 0)
     row.remove = ns.Widgets.button(row, L["Take off"], "quiet", function()
@@ -80,6 +79,7 @@ local function buildAvoid(parent)
       SettingsTab.refresh()
     end)
     row.remove:SetPoint("RIGHT", -4, 0)
+    ns.Widgets.hoverRow(row, { row.remove })
   end, function(row, entry)
     row.key = entry.key
     row.name:SetText(entry.name)
@@ -101,7 +101,7 @@ function SettingsTab.build(parent)
     format = secondsText,
   })
 
-  local loot = card(parent, L["Loot"], 24, -252, 180)
+  local loot = card(parent, L["Loot"], 24, -252, 210)
   toggle(loot, "tooltips", L["Show who reserved an item in its tooltip"], -52)
   stepper(loot, "rollSeconds", L["Time to roll"], -86, {
     min = 5,
@@ -109,7 +109,15 @@ function SettingsTab.build(parent)
     step = 5,
     format = secondsText,
   })
-  stepper(loot, "minQuality", L["Drops added from"], -124, {
+  stepper(loot, "linkMinutes", L["Time between soft reserve links"], -158, {
+    min = 2,
+    max = 30,
+    step = 1,
+    format = function(value)
+      return value .. " min"
+    end,
+  })
+  stepper(loot, "minQuality", L["Drops added from"], -122, {
     min = 2,
     max = 5,
     step = 1,
@@ -126,6 +134,7 @@ function SettingsTab.build(parent)
   minimap:SetPoint("TOPLEFT", 18, -52)
   toggles.minimap = minimap
   toggle(look, "sounds", L["Sounds"], -82)
+  toggle(look, "finderCard", L["Card in the Group Finder"], -52, ns.FinderCard.refresh, 262)
   stepper(look, "scale", L["Size of the window"], -116, {
     min = 0.6,
     max = 1.4,
@@ -157,15 +166,18 @@ function SettingsTab.build(parent)
 
   buildAvoid(parent)
 
-  local test = card(parent, L["Test mode"], 24, -448, 124)
+  local test = card(parent, L["Test mode"], 24, -478, 94)
   local help = ns.Widgets.label(test, 13, c().mute)
-  help:SetPoint("TOPLEFT", 18, -42)
-  help:SetWidth(COLUMN - 36)
+  help:SetPoint("TOPLEFT", 18, -40)
+  -- Beside the button, whose text is longest in Spanish.
+  help:SetWidth(COLUMN - 36 - 200)
+  help:SetWordWrap(true)
+  help:SetSpacing(3)
   help:SetText(L["A made-up raid with whispers, reserves and drops. Nothing is sent."])
   SettingsTab.test = ns.Widgets.button(test, "", "ghost", function()
     ns.Simulator.toggle()
   end)
-  SettingsTab.test:SetPoint("TOPLEFT", 18, -74)
+  SettingsTab.test:SetPoint("RIGHT", -18, 0)
 end
 
 function SettingsTab.refresh()

@@ -34,11 +34,11 @@ end
 
 local ROLES = { TANK = true, HEALER = true, DAMAGER = true }
 
--- The role set by hand, the one the game has, the one they whispered, or damage.
+-- The role set by hand (with the reach), the one the game has, the one they whispered, or damage.
 local function roleOf(key, unit)
-  local known = PugsmithDB.roles[key]
+  local known, reach = ns.Comp.split(PugsmithDB.roles[key])
   if ROLES[known] then
-    return known
+    return known, reach
   end
   local assigned = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
   if readable(assigned) and ROLES[assigned] then
@@ -59,12 +59,14 @@ local function member(name, unit, class, group, index, online)
     local same = UnitIsUnit(unit, "player")
     me = readable(same) and same
   end
+  local role, reach = roleOf(key, unit)
   return {
     key = key,
     name = Group.clean(name),
     class = readable(class) and class or nil,
-    role = roleOf(key, unit),
+    role = role,
     spec = applicant and applicant.spec,
+    reach = reach or (applicant and applicant.reach),
     group = group,
     index = index,
     online = online,
@@ -74,7 +76,7 @@ local function member(name, unit, class, group, index, online)
 end
 
 ---Everybody in the group, the player included. Alone: only the player.
----@return table[] { key, name, class, role, spec, group, index, online, unit, me }
+---@return table[] { key, name, class, role, spec, reach, group, index, online, unit, me }
 function Group.members()
   if ns.Simulator.active then
     return ns.Simulator.members()

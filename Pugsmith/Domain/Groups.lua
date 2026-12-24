@@ -6,21 +6,12 @@ ns.Groups = Groups
 
 local GROUP_SIZE = 5
 
--- Damage dealers who hit from close; the rest shoot or cast.
-local MELEE_CLASS = { WARRIOR = true, ROGUE = true, PALADIN = true }
-local MELEE_SPEC = { Enhancement = true, Feral = true }
-
 ---Where a member belongs: "TANK", "MELEE", "RANGED" or "HEALER".
----@param member table { role, class, spec }
+---@param member table { role, class, spec, reach }
 ---@return string
 function Groups.kind(member)
-  if member.role == "TANK" or member.role == "HEALER" then
-    return member.role
-  end
-  if MELEE_SPEC[member.spec] or (MELEE_CLASS[member.class] and member.spec ~= "Holy") then
-    return "MELEE"
-  end
-  return "RANGED"
+  local kind = ns.Comp.kind(member)
+  return kind == "DAMAGER" and "RANGED" or kind
 end
 
 ---Spreads the raid: healers one per group, tanks together at the front, melee next to them and

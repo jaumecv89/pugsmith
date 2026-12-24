@@ -7,11 +7,39 @@ ns.Finder = Finder
 
 local readable = ns.Group.readable
 local TIMEOUT = 12
+local AUTO = 30 -- seconds between searches the player did not ask for
+local HOLD, GATHER = 0.3, 0.5
 
 local state = { searching = false, at = nil, failed = false }
 Finder.state = state
 
 local results = {}
+-- New results that wait while `Finder.still` says that the list must not move.
+local waiting
+
+---Set by the window: true while the player is about to click on the list.
+---@type function|nil
+Finder.still = nil
+
+local function settle()
+  if not waiting then
+    return
+  end
+  if Finder.still and Finder.still() then
+    C_Timer.After(HOLD, settle)
+    return
+  end
+  results, waiting = waiting, nil
+  ns.Events.send("FINDER")
+end
+
+local function offer(list)
+  local held = waiting ~= nil
+  waiting = list
+  if not held then
+    settle()
+  end
+end
 
 local function field(value, fallback)
   if readable(value) then
@@ -63,10 +91,10 @@ function Finder.search()
   if state.searching then
     return false
   end
+  state.tried = GetTime()
   if ns.Simulator.active then
     state.at = GetTime()
-    results = ns.Simulator.finder()
-    ns.Events.send("FINDER")
+    offer(ns.Simulator.finder())
     return true
   end
   local category, activities = Finder.activities(ns.Raids.get(PugsmithDB.plan.raid))
@@ -75,7 +103,7 @@ function Finder.search()
     ns.Events.send("FINDER")
     return false
   end
-  state.searching, state.failed = true, false
+  state.searching, state.failed, state.foreign = true, false, false
   C_LFGList.Search(category, 0, 0, languages(), false, nil, activities)
   C_Timer.After(TIMEOUT, function()
     if state.searching then
@@ -85,6 +113,27 @@ function Finder.search()
   end)
   ns.Events.send("FINDER")
   return true
+end
+
+---Searches again when the last try is old. From the player's click or key press only, whatever they
+---press it for.
+function Finder.refreshIfOld()
+  local old = not state.tried or GetTime() - state.tried >= AUTO
+  -- With the game's own window open, a search would change what the player is reading there.
+  local busy = LFGParentFrame and LFGParentFrame:IsShown() or Finder.still and Finder.still()
+  if old and not busy then
+    Finder.search()
+  end
+end
+
+-- The enum's name of a playstyle, or nil.
+local function styleName(value)
+  value = field(value, nil)
+  for name, number in pairs(Enum and Enum.LFGEntryGeneralPlaystyle or {}) do
+    if number == value and name ~= "None" then
+      return name
+    end
+  end
 end
 
 -- One player who signed up alone, or nil for groups and for the player's own listing.
@@ -103,12 +152,14 @@ local function readPlayer(id)
   end
   local offered = field(player.lfgRoles, {})
   return {
+    id = id,
     key = ns.Group.key(name),
     name = ns.Group.clean(name),
     class = field(player.classFilename),
     level = field(player.level),
     zone = field(player.areaName),
     comment = field(info.comment, ""),
+    style = styleName(info.generalPlaystyle),
     roles = {
       TANK = field(offered.tank, false),
       HEALER = field(offered.healer, false),
@@ -118,14 +169,27 @@ local function readPlayer(id)
 end
 
 local function readResults()
-  results = {}
+  local list = {}
   local _, ids = C_LFGList.GetFilteredSearchResults()
   for _, id in ipairs(ids or {}) do
     local player = readPlayer(id)
     if player then
-      results[#results + 1] = player
+      list[#list + 1] = player
     end
   end
+  return list
+end
+
+-- Reads the same players again: whoever left the finder or joined a group goes.
+local function reread()
+  local list = {}
+  for _, old in ipairs(waiting or results) do
+    local player = readPlayer(old.id)
+    if player and player.key == old.key then
+      list[#list + 1] = player
+    end
+  end
+  return list
 end
 
 ---Players from the last search.
@@ -135,8 +199,8 @@ function Finder.results()
 end
 
 function Finder.clear()
-  results = {}
-  state.at, state.failed = nil, false
+  results, waiting = {}, nil
+  state.at, state.tried, state.failed = nil, nil, false
 end
 
 ---Seconds since the last results, or nil before the first search.
@@ -147,11 +211,27 @@ end
 
 ns.Events.on("LFG_LIST_SEARCH_RESULTS_RECEIVED", function()
   if not state.searching then
+    -- Searched from the game's own window: its results have taken the place of these.
+    state.foreign = true
     return
   end
   state.searching, state.failed, state.at = false, false, GetTime()
-  readResults()
-  ns.Events.send("FINDER")
+  offer(readResults())
+end)
+
+-- The game tells by itself when somebody it already found changes; it comes many times at once.
+local gathering = false
+ns.Events.on("LFG_LIST_SEARCH_RESULT_UPDATED", function()
+  if gathering then
+    return
+  end
+  gathering = true
+  C_Timer.After(GATHER, function()
+    gathering = false
+    if state.at and not (state.searching or state.foreign or ns.Simulator.active) then
+      offer(reread())
+    end
+  end)
 end)
 
 ns.Events.on("LFG_LIST_SEARCH_FAILED", function()
@@ -169,6 +249,54 @@ function Finder.listed()
   return C_LFGList and C_LFGList.HasActiveEntryInfo and C_LFGList.HasActiveEntryInfo() or false
 end
 
+---What the listing says now, as the game has it.
+---@return table|nil { style = a name in Enum.LFGEntryGeneralPlaystyle or nil, note = text, "" for
+---none, or nil when it cannot be read }
+function Finder.listing()
+  if not Finder.listed() then
+    return nil
+  end
+  if ns.Simulator.active then
+    return { style = PugsmithDB.plan.playstyle, note = "" }
+  end
+  local entry = C_LFGList.GetActiveEntryInfo() or {}
+  return { style = styleName(entry.generalPlaystyle), note = field(entry.comment, nil) }
+end
+
+-- What the raid is listed with, or nil when the game has no activity for it.
+local function listingData()
+  local _, activities = Finder.activities(ns.Raids.get(PugsmithDB.plan.raid))
+  if not activities then
+    return nil
+  end
+  -- The game asks every listing for a playstyle.
+  local styles = Enum and Enum.LFGEntryGeneralPlaystyle
+  return {
+    activityIDs = activities,
+    newPlayerFriendly = false,
+    generalPlaystyle = styles and (styles[PugsmithDB.plan.playstyle] or styles.FunSerious),
+  }
+end
+
+---Sends the listing again with the plan's raid and playstyle, and the note typed in the game's
+---window. From a click only.
+---@return string|nil problem "activity" or "refused"
+function Finder.updateListing()
+  if ns.Simulator.active then
+    ns.Events.send("FINDER")
+    return nil
+  end
+  local data = listingData()
+  if not data then
+    return "activity"
+  end
+  -- What the player chose in the game's window stays.
+  local entry = C_LFGList.GetActiveEntryInfo() or {}
+  data.voiceMode = field(entry.voiceMode, nil)
+  data.newPlayerFriendly = field(entry.newPlayerFriendly, false)
+  return not pcall(C_LFGList.UpdateListing, data) and "refused" or nil
+end
+
 ---Lists the raid in the Group Finder, or takes the listing down. From a click only. The game does
 ---not let an addon write the listing's note.
 ---@return string|nil problem "activity" or "refused"
@@ -182,12 +310,11 @@ function Finder.toggleListing()
     C_LFGList.RemoveListing()
     return nil
   end
-  local _, activities = Finder.activities(ns.Raids.get(PugsmithDB.plan.raid))
-  if not activities then
+  local data = listingData()
+  if not data then
     return "activity"
   end
-  local ok = pcall(C_LFGList.CreateListing, { activityIDs = activities, newPlayerFriendly = false })
-  return not ok and "refused" or nil
+  return not pcall(C_LFGList.CreateListing, data) and "refused" or nil
 end
 
 ns.Events.on("LFG_LIST_ACTIVE_ENTRY_UPDATE", function()

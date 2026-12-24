@@ -146,10 +146,38 @@ function Widgets.hairline(texture, vertical)
   end
 end
 
+-- Remembers whether the mouse is on a control and paints it again when that changes. Painting for
+-- any other reason (a refresh, a new text) keeps it lit.
+local function follow(control, paint)
+  control.over = false
+  -- A control turned off under the mouse still has to know when the mouse leaves.
+  if control:GetObjectType() == "Button" then
+    control:SetMotionScriptsWhileDisabled(true)
+  end
+  control:SetScript("OnEnter", function()
+    control.over = true
+    paint()
+  end)
+  control:SetScript("OnLeave", function()
+    control.over = false
+    paint()
+  end)
+  control:SetScript("OnHide", function()
+    control.over = false
+    paint()
+  end)
+end
+
 local BUTTONS = {
-  primary = { fill = "ink", hover = { 1, 1, 1, 1 }, text = "onInk", edge = nil },
-  ghost = { fill = "surface", hover = "hover", text = "ink", edge = "line" },
-  quiet = { fill = { 0, 0, 0, 0 }, hover = "surface", text = "mute", edge = nil },
+  primary = { fill = "ink", hover = "inkHover", text = "onInk", edge = nil },
+  ghost = {
+    fill = "surface",
+    hover = "hover",
+    text = "ink",
+    edge = "control",
+    edgeHover = "controlHover",
+  },
+  quiet = { fill = { 0, 0, 0, 0 }, hover = "hover", text = "mute", textHover = "ink", edge = nil },
   disabled = { fill = { 0, 0, 0, 0 }, hover = { 0, 0, 0, 0 }, text = "dim", edge = "line" },
 }
 
@@ -177,17 +205,17 @@ function Widgets.button(parent, text, kind, onClick)
   button.kind = kind or "ghost"
   button.enabled = true
 
-  local function paint(hover)
+  local function paint()
     -- Disabled reads as disabled whatever the kind: flat, outlined, dim text.
     local style = button.enabled and (BUTTONS[button.kind] or BUTTONS.ghost) or BUTTONS.disabled
-    fill:setColor(resolve(hover and button.enabled and style.hover or style.fill))
+    local over = button.over
+    fill:setColor(resolve(over and style.hover or style.fill))
     edge:setShown(style.edge ~= nil)
     if style.edge then
-      edge:setColor(resolve(style.edge))
+      edge:setColor(resolve(over and style.edgeHover or style.edge))
     end
-    ns.Theme.text(label, 13, resolve(style.text), "strong")
+    ns.Theme.text(label, 13, resolve(over and style.textHover or style.text), "strong")
   end
-  button.paint = paint
 
   button.extraWidth = 28
 
@@ -198,25 +226,27 @@ function Widgets.button(parent, text, kind, onClick)
 
   function button.setKind(_, value)
     button.kind = value
-    paint(false)
+    paint()
   end
 
   function button.setEnabled(_, enabled)
     button.enabled = enabled and true or false
     button:SetEnabled(button.enabled)
-    paint(false)
+    paint()
   end
 
-  button:SetScript("OnEnter", function()
-    paint(true)
+  follow(button, paint)
+  -- The text goes down with the press.
+  button:SetScript("OnMouseDown", function()
+    label:SetPoint("CENTER", 0, button.enabled and -1 or 0)
   end)
-  button:SetScript("OnLeave", function()
-    paint(false)
+  button:SetScript("OnMouseUp", function()
+    label:SetPoint("CENTER", 0, 0)
   end)
   if onClick then
     button:SetScript("OnClick", onClick)
   end
-  paint(false)
+  paint()
   button:setText(text)
   return button
 end
@@ -224,11 +254,8 @@ end
 -- Line glyphs drawn with rotated textures: { angle, length, x, y } per stroke.
 local GLYPHS = {
   close = { { 45, 12, 0, 0 }, { -45, 12, 0, 0 } },
-  minimize = { { 0, 11, 0, 0 } },
-  expand = { { 0, 11, 0, 0 }, { 90, 11, 0, 0 } },
   plus = { { 0, 9, 0, 0 }, { 90, 9, 0, 0 } },
   minus = { { 0, 9, 0, 0 } },
-  chevron = { { -45, 6, -2, 0 }, { 45, 6, 2, 0 } },
 }
 
 ---Draws a glyph from GLYPHS on a frame. Returns its line textures.
@@ -249,40 +276,32 @@ function Widgets.glyph(frame, glyph, color)
   return lines
 end
 
----A square header button with a glyph (close, minimize, expand) on a rounded hover surface.
+---A square header button with a glyph from GLYPHS on a rounded hover surface.
 ---@param parent table
 ---@param glyph string
 ---@param onClick function
----@return table Button with :setGlyph(glyph)
+---@return table Button with :setEnabled(enabled)
 function Widgets.glyphButton(parent, glyph, onClick)
   local button = CreateFrame("Button", nil, parent)
   button:SetSize(28, 28)
   local hover = Widgets.round(button, 6, colors().hover)
   hover:setShown(false)
   local lines = Widgets.glyph(button, glyph, colors().mute)
-  local current = glyph
-  function button.setGlyph(_, value)
-    if value == current then
-      return
-    end
-    current = value
+  button.enabled = true
+  local function paint()
+    local lit = button.over and button.enabled
+    hover:setShown(lit)
     for _, line in ipairs(lines) do
-      line:Hide()
+      ns.Theme.paint(line, lit and colors().ink or colors().mute)
+      line:SetAlpha(button.enabled and 1 or 0.35)
     end
-    lines = Widgets.glyph(button, value, colors().mute)
   end
-  button:SetScript("OnEnter", function()
-    hover:setShown(true)
-    for _, line in ipairs(lines) do
-      ns.Theme.paint(line, colors().ink)
-    end
-  end)
-  button:SetScript("OnLeave", function()
-    hover:setShown(false)
-    for _, line in ipairs(lines) do
-      ns.Theme.paint(line, colors().mute)
-    end
-  end)
+  function button.setEnabled(_, enabled)
+    button.enabled = enabled
+    button:SetEnabled(enabled)
+    paint()
+  end
+  follow(button, paint)
   button:SetScript("OnClick", onClick)
   return button
 end
@@ -295,71 +314,105 @@ function Widgets.closeButton(parent, onClick)
   return Widgets.glyphButton(parent, "close", onClick)
 end
 
----A select-like button: a muted label, the value, and a chevron. Opens whatever onClick opens.
----@param parent table
----@param onClick function
----@return table Button with :setValue(label, value), :setEnabled(enabled)
-function Widgets.dropdown(parent, onClick)
-  local button = Widgets.button(parent, "", "ghost", onClick)
-  button.label:ClearAllPoints()
-  button.label:SetPoint("LEFT", 12, 0)
-  button.extraWidth = 44
-  local chevron = CreateFrame("Frame", nil, button)
-  chevron:SetSize(12, 12)
-  chevron:SetPoint("RIGHT", -12, -1)
-  Widgets.glyph(chevron, "chevron", colors().mute)
-  function button.setValue(_, label, value)
-    button:setText(ns.Theme.escape(colors().mute) .. label .. "|r  " .. value)
-  end
-  return button
-end
-
 ---Tabs: a rounded track, the active tab raised.
 ---@param parent table
 ---@param options table[] { value, label }
 ---@param onSelect function(value)
----@return table Frame with :setValue(value)
-function Widgets.tabs(parent, options, onSelect)
+---@param style table|nil { size = font size, height, pad = around each label, width = of the whole
+---track, shared equally }
+---@return table Frame with :setValue(value), :setLabel(value, text), :setAvailable(value, shown)
+function Widgets.tabs(parent, options, onSelect, style)
+  style = style or {}
+  local height = style.height or 32
   local track = CreateFrame("Frame", nil, parent)
-  track:SetHeight(32)
+  track:SetHeight(height)
   Widgets.round(track, 9, colors().surface, "fill", "BACKGROUND", -6)
   local x = 3
   local items = {}
   for index, option in ipairs(options) do
     local tab = CreateFrame("Button", nil, track)
-    tab:SetHeight(26)
+    tab:SetHeight(height - 6)
     tab.fill = Widgets.round(tab, 6, colors().panel2)
     tab.edge = Widgets.round(tab, 6, colors().line, "edge", "BACKGROUND", 1)
     tab.label = tab:CreateFontString(nil, "OVERLAY")
     tab.label:SetPoint("CENTER")
-    ns.Theme.text(tab.label, 13, colors().mute, "medium")
+    ns.Theme.text(tab.label, style.size or 13, colors().mute, "medium")
     tab.label:SetText(option.label)
-    tab:SetWidth((tab.label:GetStringWidth() or 50) + 26)
+    tab:SetWidth(
+      style.width and (style.width - 4 - 2 * #options) / #options
+        or (tab.label:GetStringWidth() or 50) + (style.pad or 26)
+    )
     tab:SetPoint("LEFT", x, 0)
     x = x + tab:GetWidth() + 2
     tab.value = option.value
     tab:SetScript("OnClick", function()
       onSelect(option.value)
     end)
-    tab:SetScript("OnEnter", function(self)
-      if track.value ~= self.value then
-        self.label:SetTextColor(colors().ink[1], colors().ink[2], colors().ink[3])
-      end
-    end)
-    tab:SetScript("OnLeave", function()
+    follow(tab, function()
       track:setValue(track.value)
     end)
     items[index] = tab
   end
   track:SetWidth(x + 1)
 
+  ---A dot on a tab: something waits there.
+  function track.setDot(_, value, shown)
+    for _, tab in ipairs(items) do
+      if tab.value == value then
+        if not tab.dot and shown then
+          tab.dot = CreateFrame("Frame", nil, tab)
+          tab.dot:SetSize(6, 6)
+          tab.dot:SetPoint("TOPRIGHT", -5, -4)
+          tab.dot.fill = Widgets.round(tab.dot, 3, colors().zone)
+        end
+        if tab.dot then
+          tab.dot:SetShown(shown)
+          tab.dot.fill:setColor(colors().zone)
+        end
+      end
+    end
+  end
+
+  local function layout()
+    local at = 3
+    for _, tab in ipairs(items) do
+      if tab:IsShown() then
+        tab:SetPoint("LEFT", at, 0)
+        at = at + tab:GetWidth() + 2
+      end
+    end
+    track:SetWidth(at + 1)
+  end
+
+  ---Changes the text of one tab and makes room for it.
+  function track.setLabel(_, value, text)
+    for _, tab in ipairs(items) do
+      if tab.value == value and tab.label:GetText() ~= text then
+        tab.label:SetText(text)
+        tab:SetWidth(tab.label:GetStringWidth() + (style.pad or 26))
+      end
+    end
+    layout()
+  end
+
+  ---Takes one tab away, or brings it back.
+  function track.setAvailable(_, value, available)
+    for _, tab in ipairs(items) do
+      if tab.value == value then
+        tab:SetShown(available)
+      end
+    end
+    layout()
+  end
+
   function track.setValue(_, value)
     track.value = value
     for _, tab in ipairs(items) do
       local on = tab.value == value
-      tab.fill:setShown(on)
+      tab.fill:setShown(on or tab.over)
+      tab.fill:setColor(on and colors().panel2 or colors().raisedRow)
       tab.edge:setShown(on)
-      local color = on and colors().ink or colors().mute
+      local color = (on or tab.over) and colors().ink or colors().mute
       tab.label:SetTextColor(color[1], color[2], color[3])
     end
   end
@@ -404,25 +457,31 @@ end
 ---@param parent table
 ---@param text string
 ---@param onClick function
----@return table Button with :setOn(on), :setText(text)
+---@return table Button with :setOn(on), :setText(text), .tone = "good" or "warn" instead of the
+---raid's accent
 function Widgets.chip(parent, text, onClick)
   local chip = CreateFrame("Button", nil, parent)
   chip:SetHeight(28)
   local fill, edge = Widgets.surface(chip, 6)
+  -- Over the fill of a chip that is on, so the mouse is seen there too.
+  local glow = Widgets.round(chip, 6, colors().raisedRow, "fill", "BACKGROUND", -4)
   local label = chip:CreateFontString(nil, "OVERLAY")
   label:SetPoint("CENTER")
   chip.on = false
 
-  local function paint(hover)
+  local function paint()
     local c = colors()
-    fill:setColor(chip.on and c.zoneDim or (hover and c.hover or c.surface))
-    edge:setColor(chip.on and c.zone or c.line)
-    ns.Theme.text(label, 13, chip.on and c.zoneBright or (hover and c.ink or c.mute), "medium")
+    local over, tone = chip.over, chip.tone
+    fill:setColor(not chip.on and (over and c.hover or c.surface) or c[(tone or "zone") .. "Dim"])
+    glow:setShown(chip.on and over or false)
+    edge:setColor(chip.on and c[tone or "zone"] or over and c.controlHover or c.control)
+    local ink = chip.on and c[tone or "zoneBright"] or over and c.ink or c.mute
+    ns.Theme.text(label, 13, ink, "medium")
   end
 
   function chip.setOn(_, on)
     chip.on = on and true or false
-    paint(false)
+    paint()
   end
 
   function chip.setText(_, value)
@@ -430,14 +489,9 @@ function Widgets.chip(parent, text, onClick)
     chip:SetWidth((label:GetStringWidth() or 60) + 24)
   end
 
-  chip:SetScript("OnEnter", function()
-    paint(true)
-  end)
-  chip:SetScript("OnLeave", function()
-    paint(false)
-  end)
+  follow(chip, paint)
   chip:SetScript("OnClick", onClick)
-  paint(false)
+  paint()
   chip:setText(text)
   return chip
 end
@@ -461,10 +515,11 @@ function Widgets.toggle(parent, text, onClick)
   label:SetPoint("LEFT", track, "RIGHT", 8, 0)
   button.on, button.enabled = false, true
 
-  local function paint(hover)
+  local function paint()
     local c = colors()
-    trackFill:setColor(button.on and c.zone or c.lineStrong)
-    knobFill:setColor(button.on and c.onInk or c.ink)
+    local over = button.over and button.enabled
+    trackFill:setColor(button.on and c.zone or over and c.controlHover or c.lineStrong)
+    knobFill:setColor(c.ink)
     knob:ClearAllPoints()
     knob:SetPoint(
       button.on and "RIGHT" or "LEFT",
@@ -473,12 +528,12 @@ function Widgets.toggle(parent, text, onClick)
       button.on and -2 or 2,
       0
     )
-    ns.Theme.text(label, 13, not button.enabled and c.dim or (hover and c.ink or c.mute), "medium")
+    ns.Theme.text(label, 13, not button.enabled and c.dim or (over and c.ink or c.mute), "medium")
   end
 
   function button.setOn(_, on)
     button.on = on and true or false
-    paint(false)
+    paint()
   end
 
   function button.setText(_, value)
@@ -490,17 +545,12 @@ function Widgets.toggle(parent, text, onClick)
     button.enabled = enabled and true or false
     button:SetEnabled(button.enabled)
     button:SetAlpha(button.enabled and 1 or 0.5)
-    paint(false)
+    paint()
   end
 
-  button:SetScript("OnEnter", function()
-    paint(true)
-  end)
-  button:SetScript("OnLeave", function()
-    paint(false)
-  end)
+  follow(button, paint)
   button:SetScript("OnClick", onClick)
-  paint(false)
+  paint()
   button:setText(text)
   return button
 end
@@ -732,6 +782,7 @@ function Widgets.window(name, width, height, title, saveKey, defaultPoint, banne
   alpha:SetDuration(0.15)
   frame:SetScript("OnShow", function(self)
     fade:Play()
+    ns.Theme.settle()
     Widgets.paintBanner(self)
     if self.onShow then
       self.onShow(self)
@@ -755,7 +806,7 @@ function Widgets.window(name, width, height, title, saveKey, defaultPoint, banne
   return frame, header
 end
 
----A role's icon (Media/Icons), in the role's colour.
+---The icon of a role or kind (Comp.kind), in its colour.
 ---@param parent table
 ---@param size number
 ---@return table Texture with :setRole(role, color)
@@ -787,11 +838,14 @@ end
 
 ---Shows a plain tooltip on a frame.
 ---@param frame table
----@param text string|function
+---@param text string|function a function may return nil: no tooltip then
 function Widgets.tip(frame, text)
   frame:EnableMouse(true)
   frame:HookScript("OnEnter", function(self)
-    local value = type(text) == "function" and text() or text
+    local value = text
+    if type(text) == "function" then
+      value = text()
+    end
     if value and value ~= "" then
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
       GameTooltip:SetText(value, 1, 1, 1, 1, true)
@@ -806,12 +860,13 @@ end
 ---A text field. `onChange(text)` runs when the player leaves it or presses Enter.
 ---@param parent table
 ---@param width number
----@param options table { placeholder, height, multiline, onChange, onType, max }
+---@param options table { placeholder, height, multiline, onChange, onType, onEnter, max }; when
+---onEnter(text) returns true the field is emptied
 ---@return table Frame with .box, :setText(text), :text()
 function Widgets.input(parent, width, options)
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetSize(width, options.height or 30)
-  local _, edge = Widgets.surface(frame, 6)
+  local _, edge = Widgets.surface(frame, 6, nil, colors().control)
   local box = CreateFrame("EditBox", nil, frame)
   box:SetPoint("TOPLEFT", 10, options.multiline and -8 or 0)
   box:SetPoint("BOTTOMRIGHT", -10, options.multiline and 8 or 0)
@@ -857,12 +912,17 @@ function Widgets.input(parent, width, options)
     return box:GetText() or ""
   end
 
+  local function paintEdge()
+    local c = colors()
+    edge:setColor(box:HasFocus() and c.zone or box.over and c.controlHover or c.control)
+  end
+  follow(box, paintEdge)
   box:SetScript("OnEditFocusGained", function()
-    edge:setColor(colors().zone)
+    paintEdge()
     paintHint()
   end)
   box:SetScript("OnEditFocusLost", function()
-    edge:setColor(colors().line)
+    paintEdge()
     commit()
     paintHint()
   end)
@@ -871,6 +931,10 @@ function Widgets.input(parent, width, options)
   end)
   if not options.multiline then
     box:SetScript("OnEnterPressed", function(self)
+      local text = self:GetText() or ""
+      if options.onEnter and strtrim(text) ~= "" and options.onEnter(text) then
+        self:SetText("")
+      end
       self:ClearFocus()
     end)
   end
@@ -890,7 +954,7 @@ end
 function Widgets.stepper(parent, options)
   local frame = CreateFrame("Frame", nil, parent)
   frame:SetSize(options.width or 104, 28)
-  Widgets.surface(frame, 6)
+  Widgets.surface(frame, 6, nil, colors().control)
   local value = Widgets.label(frame, 13, colors().ink, "strong")
   value:SetPoint("CENTER")
   local function move(step)
@@ -900,14 +964,21 @@ function Widgets.stepper(parent, options)
   local minus = Widgets.glyphButton(frame, "minus", function()
     move(-options.step)
   end)
-  minus:SetPoint("LEFT")
+  minus:SetPoint("LEFT", 2, 0)
   local plus = Widgets.glyphButton(frame, "plus", function()
     move(options.step)
   end)
-  plus:SetPoint("RIGHT")
+  plus:SetPoint("RIGHT", -2, 0)
+  -- Inside the outline, but pressed from its very edge.
+  for _, end_ in ipairs({ minus, plus }) do
+    end_:SetSize(24, 24)
+    end_:SetHitRectInsets(-2, -2, -2, -2)
+  end
   function frame.refresh()
     local current = options.get()
     value:SetText(options.format and options.format(current) or tostring(current))
+    minus:setEnabled(current > options.min)
+    plus:setEnabled(current < options.max)
   end
   return frame
 end
@@ -922,9 +993,15 @@ function Widgets.list(parent, rowHeight, create, paint)
   local frame = CreateFrame("Frame", nil, parent)
   frame:EnableMouseWheel(true)
   local rows, items, offset = {}, {}, 0
+  -- Wider than it looks, so it can be caught.
   local rail = CreateFrame("Frame", nil, frame)
-  rail:SetWidth(4)
-  Widgets.round(rail, 2, colors().lineStrong)
+  rail:SetWidth(12)
+  rail:EnableMouse(true)
+  local thumb = CreateFrame("Frame", nil, rail)
+  thumb:SetWidth(4)
+  thumb:SetPoint("TOPRIGHT")
+  thumb:SetPoint("BOTTOMRIGHT")
+  local thumbFill = Widgets.round(thumb, 2, colors().lineStrong)
 
   local function visible()
     return math.max(1, math.floor((frame:GetHeight() + 1) / rowHeight))
@@ -966,6 +1043,54 @@ function Widgets.list(parent, rowHeight, create, paint)
     items = value
     draw()
   end
+
+  ---Goes back to the first item: the list is about to hold something else.
+  function frame.toTop()
+    offset = 0
+  end
+
+  ---Scrolls just enough to show an item.
+  function frame.reveal(index)
+    local count = visible()
+    if index <= offset then
+      offset = index - 1
+    elseif index > offset + count then
+      offset = index - count
+    end
+    draw()
+  end
+
+  local function cursor()
+    local _, y = GetCursorPosition()
+    return y / frame:GetEffectiveScale()
+  end
+  local function light(on)
+    thumbFill:setColor(on and colors().dim or colors().lineStrong)
+  end
+  local function release()
+    rail:SetScript("OnUpdate", nil)
+    light(rail:IsMouseOver())
+  end
+  rail:SetScript("OnMouseDown", function()
+    local grabbed, from = cursor(), offset
+    rail:SetScript("OnUpdate", function()
+      local travel = frame:GetHeight() - rail:GetHeight()
+      local moved = (grabbed - cursor()) / math.max(1, travel) * (#items - visible())
+      local target = math.max(0, math.min(from + math.floor(moved + 0.5), #items - visible()))
+      if target ~= offset then
+        offset = target
+        draw()
+      end
+    end)
+  end)
+  rail:SetScript("OnMouseUp", release)
+  rail:SetScript("OnHide", release)
+  rail:SetScript("OnEnter", function()
+    light(true)
+  end)
+  rail:SetScript("OnLeave", function()
+    light(rail:GetScript("OnUpdate") ~= nil)
+  end)
   frame:SetScript("OnMouseWheel", function(_, delta)
     offset = offset - delta
     draw()
@@ -983,15 +1108,73 @@ function Widgets.card(parent)
   return frame
 end
 
----Lights a row up under the mouse.
----@param row table
-function Widgets.hoverRow(row)
-  local fill = Widgets.round(row, 6, colors().surface, "fill", "BACKGROUND", -4)
-  fill:setShown(false)
-  row:HookScript("OnEnter", function()
-    fill:setShown(true)
+---What a card says while it has nothing to show: an icon, a title, a line of help and, if there is
+---something to do about it, a button. Place it with SetPoint("CENTER").
+---@param parent table
+---@param icon string file in Media/Icons
+---@param width number|nil
+---@return table Frame with :set(title, help, action, onClick)
+function Widgets.empty(parent, icon, width)
+  local frame = CreateFrame("Frame", nil, parent)
+  width = width or 360
+  frame:SetSize(width, 190)
+  local plate = CreateFrame("Frame", nil, frame)
+  plate:SetSize(52, 52)
+  plate:SetPoint("TOP")
+  local fill = Widgets.round(plate, 12, colors().zoneDim)
+  local glyph = plate:CreateTexture(nil, "ARTWORK")
+  glyph:SetSize(24, 24)
+  glyph:SetPoint("CENTER")
+  glyph:SetTexture(ns.Theme.media .. "Icons\\" .. icon)
+  local title = Widgets.label(frame, 16, colors().ink, "display")
+  title:SetPoint("TOP", 0, -68)
+  local help = Widgets.label(frame, 13, colors().mute)
+  help:SetPoint("TOP", 0, -94)
+  help:SetWidth(width)
+  help:SetJustifyH("CENTER")
+  help:SetWordWrap(true)
+  help:SetSpacing(4)
+  local act
+  local button = Widgets.button(frame, "", "primary", function()
+    act()
   end)
-  row:HookScript("OnLeave", function()
+  button:SetPoint("TOP", help, "BOTTOM", 0, -16)
+
+  function frame.set(_, name, text, action, onClick)
+    fill:setColor(colors().zoneDim)
+    local tint = colors().zoneBright
+    glyph:SetVertexColor(tint[1], tint[2], tint[3])
+    title:SetText(name)
+    help:SetText(text)
+    act = onClick
+    button:SetShown(action ~= nil)
+    if action then
+      button:setText(action)
+    end
+  end
+  return frame
+end
+
+---Lights a row up under the mouse, also while it is on one of the row's own buttons: for the game
+---that is leaving the row.
+---@param row table
+---@param pieces table[]|nil the row's buttons and icons
+function Widgets.hoverRow(row, pieces)
+  local fill = Widgets.round(row, 6, colors().raisedRow, "fill", "BACKGROUND", -4)
+  fill:setShown(false)
+  local all = { row }
+  for _, piece in ipairs(pieces or {}) do
+    all[#all + 1] = piece
+  end
+  for _, piece in ipairs(all) do
+    piece:HookScript("OnEnter", function()
+      fill:setShown(true)
+    end)
+    piece:HookScript("OnLeave", function()
+      fill:setShown(row:IsMouseOver())
+    end)
+  end
+  row:HookScript("OnHide", function()
     fill:setShown(false)
   end)
 end

@@ -300,7 +300,7 @@ function stub.rect(object, depth)
     if not width or width == 0 then
       width = object:GetStringWidth()
     end
-    height = height or (rawget(object, "size") or 12) * 1.2
+    height = height or object:GetStringHeight()
   end
   local left, right = solve(xs, (width or 0) * scale)
   local bottom, top = solve(ys, (height or 0) * scale)
@@ -376,11 +376,16 @@ function methods:SetText(text)
   if self.kind == "FontString" then
     assert(rawget(self, "font"), "FontString:SetText(): Font not set")
   end
+  assert(self.kind ~= "GameTooltip" or type(text) == "string", "bad argument #1 to 'SetText'")
   self.text = text ~= nil and tostring(text) or ""
   if self.kind == "EditBox" and self.scripts.OnTextChanged then
     self.scripts.OnTextChanged(self, false)
   end
 end
+function methods:GetObjectType()
+  return self.kind
+end
+
 function methods:GetText()
   return rawget(self, "text")
 end
@@ -395,6 +400,35 @@ function methods:GetStringWidth()
   local width = stub.measure(text, rawget(self, "font"), rawget(self, "size") or 12)
   local limit = rawget(self, "width")
   return limit and limit > 0 and math.min(limit, width) or width
+end
+function methods:GetStringHeight()
+  local size = rawget(self, "size") or 12
+  local text, limit = visibleText(rawget(self, "text") or ""), rawget(self, "width") or 0
+  local lines, used = 1, 0
+  if limit > 0 and rawget(self, "wrap") ~= false then
+    for word in text:gmatch("%S+%s*") do
+      local width = stub.measure(word, rawget(self, "font"), size)
+      if used > 0 and used + width > limit then
+        lines, used = lines + 1, 0
+      end
+      used = used + width
+    end
+  end
+  return lines * size * 1.2 + (lines - 1) * (rawget(self, "spacing") or 0)
+end
+function methods:SetMotionScriptsWhileDisabled() end
+function methods:SetHitRectInsets() end
+function methods:IsTruncated()
+  return true
+end
+function methods:EnableKeyboard(on)
+  self.keyboard = on
+end
+function methods:SetPropagateKeyboardInput(on)
+  self.propagates = on
+end
+function methods:IsMouseOver()
+  return false
 end
 function methods:SetJustifyH(value)
   self.justify = value
@@ -438,8 +472,24 @@ function stub.type(box, text)
   box:ClearFocus()
 end
 
-_G.CreateFrame = function(kind, name, parent)
+-- The side tabs of the game's Group Finder.
+local function sideTab(frame)
+  frame.Icon = frame:CreateTexture()
+  frame.SetFillToInterior = function() end
+  frame.SetChecked = function() end
+  frame.SetCustomOnMouseUpHandler = function(self, handler)
+    self.mouseUp = handler
+  end
+end
+
+_G.HideUIPanel = function(frame)
+  frame:Hide()
+end
+_G.CreateFrame = function(kind, name, parent, template)
   local frame = newObject(kind or "Frame", parent)
+  if template == "LargeSideTabButtonTemplate" then
+    sideTab(frame)
+  end
   stub.frames[#stub.frames + 1] = frame
   if parent then
     parent.children[#parent.children + 1] = frame
@@ -482,6 +532,7 @@ end
 _G.time = function()
   return stub.now
 end
+_G.GetCurrentKeyBoardFocus = function() end
 _G.InCombatLockdown = function()
   return stub.lockdown
 end
@@ -630,7 +681,10 @@ _G.C_Item = {
   end,
 }
 -- Base64 and zlib are the client's; the stub only undoes stub.pack.
-_G.Enum = { CompressionMethod = { Zlib = 1 } }
+_G.Enum = {
+  CompressionMethod = { Zlib = 1 },
+  LFGEntryGeneralPlaystyle = { Learning = 1, FunRelaxed = 2, FunSerious = 3, Expert = 4 },
+}
 _G.C_EncodingUtil = {
   DecodeBase64 = function(text)
     return text:match("^packed(.+)$") and text
@@ -677,14 +731,39 @@ _G.C_LFGList = {
   HasActiveEntryInfo = function()
     return stub.finder.listed
   end,
-  CreateListing = function()
-    stub.finder.listed = true
+  CreateListing = function(listing)
+    stub.finder.listed, stub.finder.listing = true, listing
+  end,
+  UpdateListing = function(listing)
+    stub.finder.listing = listing
+  end,
+  GetActiveEntryInfo = function()
+    local listing = stub.finder.listing
+    return {
+      activityIDs = listing.activityIDs,
+      generalPlaystyle = listing.generalPlaystyle,
+      comment = stub.finder.note or "",
+      voiceMode = 1,
+      newPlayerFriendly = true,
+    }
   end,
   RemoveListing = function()
     stub.finder.listed = false
   end,
 }
 
+_G.date = os.date
+_G.LOCALIZED_CLASS_NAMES_MALE = {
+  WARRIOR = "Warrior",
+  PALADIN = "Paladin",
+  HUNTER = "Hunter",
+  ROGUE = "Rogue",
+  PRIEST = "Priest",
+  SHAMAN = "Shaman",
+  MAGE = "Mage",
+  WARLOCK = "Warlock",
+  DRUID = "Druid",
+}
 _G.RAID_CLASS_COLORS = {
   WARRIOR = { r = 0.78, g = 0.61, b = 0.43 },
   PALADIN = { r = 0.96, g = 0.55, b = 0.73 },

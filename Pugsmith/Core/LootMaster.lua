@@ -105,6 +105,9 @@ function LootMaster.import(text)
   softres.importedAt = time()
   db().softres = softres
   wipe(db().links)
+  if db().plan.loot ~= "softres" then
+    ns.Recruiter.setPlan("loot", "softres")
+  end
   if softres.url ~= "" and db().plan.srLink == "" then
     ns.Recruiter.setPlan("srLink", softres.url)
   end
@@ -132,10 +135,13 @@ function LootMaster.view()
   return view
 end
 
----Who in the raid reserved an item.
+---Who in the raid reserved an item; nobody when the raid does not use soft reserves.
 ---@param id number
 ---@return table[]
 function LootMaster.holders(id)
+  if db().plan.loot ~= "softres" then
+    return {}
+  end
   local current = LootMaster.view()
   return current and current.byItem[id] or {}
 end
@@ -192,6 +198,7 @@ function LootMaster.roll(dropId, everybody)
     rolls = {},
     used = {},
     open = true,
+    free = db().plan.loot == "free",
     endsAt = GetTime() + db().settings.rollSeconds,
     seconds = db().settings.rollSeconds,
     said = COUNTDOWN + 1,
@@ -209,7 +216,10 @@ function LootMaster.roll(dropId, everybody)
       true
     )
   else
-    ns.Chat.group(ns.Recruiter.message("rollopen", { item = text }), true)
+    ns.Chat.group(
+      ns.Recruiter.message(round.free and "rollfree" or "rollopen", { item = text }),
+      true
+    )
   end
   ns.Events.send("ROUND")
 end
@@ -225,14 +235,21 @@ function LootMaster.rolled(name, value, min, max)
   end
 end
 
+---The +1 of each player, or nil when the raid does not count them.
+---@return table<string, number>|nil
+function LootMaster.plus()
+  local plan = db().plan
+  local counts = plan.plusOne and (plan.loot == "softres" or plan.loot == "msos")
+  return counts and db().session and ns.Loot.plusOnes(db().session) or nil
+end
+
 ---@return table[] ranked
 ---@return boolean tie
 function LootMaster.ranking()
   if not round then
     return {}, false
   end
-  local plus = db().plan.plusOne and db().session and ns.Loot.plusOnes(db().session) or nil
-  return ns.Loot.rank(round.rolls, plus)
+  return ns.Loot.rank(round.rolls, LootMaster.plus())
 end
 
 function LootMaster.closeRoll()
@@ -251,7 +268,7 @@ end
 ---Gives a drop.
 ---@param dropId number
 ---@param key string
----@param kind string "SR", "MS", "OS" or "GIVEN"
+---@param kind string "SR", "MS", "OS", "ROLL" or "GIVEN"
 ---@param value number|nil
 function LootMaster.award(dropId, key, kind, value)
   local drop = db().session and ns.Loot.find(db().session, dropId)
@@ -295,6 +312,10 @@ function LootMaster.remove(dropId)
   for index, drop in ipairs(db().session.drops) do
     if drop.id == dropId then
       table.remove(db().session.drops, index)
+      if round and round.drop == drop then
+        round = nil
+        ns.Events.send("ROUND")
+      end
       changed()
       return
     end

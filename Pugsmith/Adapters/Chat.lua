@@ -103,7 +103,19 @@ function Chat.group(text, warning)
   end
 end
 
----The channels the player is in: { id, name }.
+-- "Community:123:1" is how the game stores a community's channel: its real name is asked for.
+local function channelLabel(name)
+  local resolve = ChatFrameUtil and ChatFrameUtil.ResolveChannelName
+  if resolve and name:find("^Community:") then
+    local ok, label = pcall(resolve, name)
+    if ok and ns.Group.readable(label) and label ~= "" then
+      return ns.FinderList.note(label)
+    end
+  end
+  return name
+end
+
+---The channels the player is in: { id, name, label = the name to show }.
 ---@return table[]
 function Chat.channels()
   if ns.Simulator.active then
@@ -113,7 +125,11 @@ function Chat.channels()
   local list = GetChannelList and { GetChannelList() } or {}
   for index = 1, #list, 3 do
     if not list[index + 2] then
-      found[#found + 1] = { id = list[index], name = list[index + 1] }
+      found[#found + 1] = {
+        id = list[index],
+        name = list[index + 1],
+        label = channelLabel(list[index + 1]),
+      }
     end
   end
   return found

@@ -8,21 +8,32 @@ import opentype from "opentype.js";
 import { chromium } from "playwright";
 import { ROOT, runLua } from "./lua.mjs";
 
-const OUT = path.join(ROOT, "preview");
-const CACHE = path.join(OUT, ".cache");
+// Spanish has its own folder, so both languages can be drawn at once.
+const OUT = path.join(ROOT, "preview", process.argv.includes("--es") ? "es" : "");
+const CACHE = path.join(ROOT, "preview", ".cache");
 mkdirSync(CACHE, { recursive: true });
+mkdirSync(OUT, { recursive: true });
 
 // Lua run after the addon starts, and the window to capture.
 const main = (tab, more = "") =>
   `ns.Simulator.start() stub.tick(24) ${more} ns.MainWindow.open("${tab}") stub.tick(1)`;
+const STRESS = `local list = ns.Simulator.members()
+  for i = #list + 1, 40 do list[i] = { key = "long" .. i, name = "Maximiliana Montenegro", class = "DRUID", role = i % 2 == 0 and "HEALER" or "DAMAGER", group = math.ceil(i / 5), online = i % 7 ~= 0 } end
+  ns.Events.send("ROSTER") stub.tick(1)`;
 const SCENES = {
   raid: main("raid"),
   recruit: main("recruit", "ns.Finder.search() stub.tick(1)"),
+  chosen: main("recruit", 'ns.Finder.search() stub.tick(1) ns.RecruitTab.setView("finder", "destello")'),
+  "known-table": main("recruit", 'ns.RecruitTab.setView("known")'),
+  untagged: main("recruit", 'ns.Finder.search() PugsmithDB.players = {} for _, p in ipairs(ns.Finder.results()) do p.level = 60 end'),
+  whispers: main("recruit", 'ns.RecruitTab.setView("whispers", "kess") ns.Recruiter.say("kess", "Hi! We start in ten minutes, are you ready to come with flasks and the key?")'),
+  known: main("recruit", 'ns.RecruitTab.setView("known", "baluarte")'),
   loot: main("loot"),
   reserves: main("loot", 'ns.LootTab.setView("reserves")'),
   given: main("loot", 'ns.LootTab.setView("given")'),
   messages: main("messages"),
   settings: main("settings"),
+  "no-channel": `stub.channels = { { id = 1, name = "General" }, { id = 2, name = "LookingForGroup" } } ns.MainWindow.open("messages") stub.tick(2)`,
   empty: `ns.MainWindow.open("raid") stub.tick(2)`,
   hyjal: main("raid", 'ns.Recruiter.setPlan("raid", "hyjal")'),
   "empty-recruit": `ns.MainWindow.open("recruit") stub.tick(2)`,
@@ -30,9 +41,23 @@ const SCENES = {
   roll: main("raid", "ns.LootMaster.roll(PugsmithDB.session.drops[2].id) stub.tick(8)"),
   winner: main("raid", "ns.LootMaster.roll(PugsmithDB.session.drops[3].id) stub.tick(40)"),
   import: "ns.LootTab.openImport()",
+  council: main("raid", 'ns.Recruiter.setPlan("loot", "council")'),
+  msos: main("raid", 'ns.Recruiter.setPlan("loot", "msos")'),
+  "council-loot": main("loot", 'ns.Recruiter.setPlan("loot", "council")'),
+  give: main("raid", "ns.GiveWindow.open(PugsmithDB.session.drops[2].id)"),
+  finder: 'LFGParentFrame = CreateFrame("Frame", nil, UIParent) LFGParentFrame:SetSize(384, 512) LFGParentFrame:SetPoint("CENTER", -200, 0) LFGParentFrame.WhoListingTab = CreateFrame("Frame", nil, LFGParentFrame) LFGParentFrame.WhoListingTab:SetSize(44, 44) LFGParentFrame.WhoListingTab:SetPoint("TOPLEFT", LFGParentFrame, "TOPRIGHT", 0, -200) stub.fire("ADDON_LOADED", "Blizzard_GroupFinder_VanillaStyle") ns.Recruiter.setPlan("hardReserve", "Key to the Kingdom")',
+  // Long names, a full raid and a long talk: nothing may overlap.
+  stress: main("raid", STRESS),
+  "stress-talk": main("recruit", STRESS + ` for i = 1, 14 do ns.Recruiter.heard("Maximiliana Montenegro", i % 3 == 0 and "could you please tell me whether the ring of binding is hard reserved or if everybody may roll for it tonight?" or "mage 80" .. i .. " gs") end ns.RecruitTab.setView("whispers", ns.Names.key("Maximiliana Montenegro"))`),
+  plus: main("raid", `ns.Recruiter.setPlan("loot", "msos") ns.Recruiter.setPlan("plusOne", true)
+    ns.LootMaster.award(PugsmithDB.session.drops[1].id, "brasa", "MS", 90)
+    ns.LootMaster.roll(PugsmithDB.session.drops[3].id)
+    for name, roll in pairs({ Brasa = 98, Murallon = 41, Zarpa = 77 }) do ns.LootMaster.rolled(name, roll, 1, 100) end`),
+  "stress-give": main("raid", STRESS + ' ns.GiveWindow.open(PugsmithDB.session.drops[2].id)'),
+  listed: 'LFGParentFrame = CreateFrame("Frame", nil, UIParent) LFGParentFrame:SetSize(384, 512) LFGParentFrame:SetPoint("CENTER", -200, 0) LFGParentFrame.WhoListingTab = CreateFrame("Frame", nil, LFGParentFrame) LFGParentFrame.WhoListingTab:SetSize(44, 44) LFGParentFrame.WhoListingTab:SetPoint("TOPLEFT", LFGParentFrame, "TOPRIGHT", 0, -200) stub.fire("ADDON_LOADED", "Blizzard_GroupFinder_VanillaStyle") ns.Finder.toggleListing() ns.FinderCard.refresh()',
   toast: "ns.Simulator.start() stub.tick(8)",
 };
-const WINDOW = { roll: "PugsmithRollWindow", winner: "PugsmithRollWindow", import: "PugsmithDialog" };
+const WINDOW = { listed: "PugsmithFinderCard", plus: "PugsmithRollWindow", "stress-give": "PugsmithGiveWindow", finder: "PugsmithFinderCard", give: "PugsmithGiveWindow", roll: "PugsmithRollWindow", winner: "PugsmithRollWindow", import: "PugsmithDialog" };
 
 const fonts = {};
 const widths = {};
@@ -117,7 +142,8 @@ function dump(name, locale) {
       for char in text:gmatch("[%z\\1-\\127\\194-\\244][\\128-\\191]*") do
         width = width + (#char == 1 and list[char:byte() + 1] or 0.55)
       end
-      return width * size
+      -- The client rounds every letter's advance up: measured on a screenshot, about 0.7 a letter.
+      return width * size + select(2, text:gsub("[%z\\1-\\127\\194-\\244]", "")) * 0.7
     end
     stub.locale = "${locale}"
     math.randomseed(7)
@@ -125,6 +151,14 @@ function dump(name, locale) {
     stub.fire("ADDON_LOADED", "Pugsmith")
     stub.fire("PLAYER_LOGIN")
     do ${SCENES[name]} end
+    if ${hovering} then
+      -- Every control as if the mouse were on it, to see all the hover states at once.
+      local under = {}
+      for _, frame in ipairs(stub.frames) do under[#under + 1] = frame end
+      for _, frame in ipairs(under) do
+        if frame:IsVisible() and frame.scripts.OnEnter then frame.scripts.OnEnter(frame) end
+      end
+    end
     TARGET = ${target}
     ${DUMP}`),
   );
@@ -197,6 +231,27 @@ async function paint({ box, items, sources, faces, zoom }) {
     return 0;
   });
   const scratch = new OffscreenCanvas(1, 1);
+  const found = [];
+  const light = (c) => {
+    const [r, gr, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+  };
+  // Contrast of a text with what is already painted under it, at its worst.
+  const audit = (item, l, t, w, h) => {
+    const wide = Math.max(2, Math.min(w, item.ink ?? w));
+    const from = item.justify === "RIGHT" ? l + w - wide : l;
+    const data = g.getImageData(Math.max(0, X(from) * zoom), Math.max(0, Y(t) * zoom), wide * zoom, Math.max(2, h * zoom)).data;
+    let worst = 99;
+    const tint = item.tint ?? [1, 1, 1, 1];
+    for (let i = 0; i < data.length; i += 4 * 37) {
+      const under = [data[i] / 255, data[i + 1] / 255, data[i + 2] / 255];
+      const a = (tint[3] ?? 1) * item.alpha;
+      const over = under.map((v, k) => v * (1 - a) + tint[k] * a);
+      const [hi, lo] = [light(over), light(under)].sort((p, q) => q - p);
+      worst = Math.min(worst, (hi + 0.05) / (lo + 0.05));
+    }
+    found.push({ text: item.text.slice(0, 40), size: item.size, contrast: +worst.toFixed(1), box: [from, t - h, from + wide, t] });
+  };
   for (const item of items) {
     const [l, b, r, t] = item.rect;
     const w = r - l;
@@ -210,6 +265,10 @@ async function paint({ box, items, sources, faces, zoom }) {
     }
     g.globalAlpha = item.alpha;
     if (item.text !== undefined) {
+      g.font = `${item.size}px ${(faces.find((f) => f.file === item.font) ?? faces[0]).name}`;
+      g.letterSpacing = "0.7px";
+      item.ink = g.measureText(item.text.replace(/\|c[0-9a-fA-F]{8}|\|r/g, "")).width;
+      audit(item, l, t, w, h);
       drawText(item, X(l), Y(t), w, h);
     } else if (item.color) {
       const tint = item.tint ?? [1, 1, 1, 1];
@@ -253,11 +312,13 @@ async function paint({ box, items, sources, faces, zoom }) {
     }
     g.restore();
   }
+  return found;
 
   function drawText(item, x, y, w, h) {
     const face = faces.find((f) => f.file === item.font) ?? faces[0];
     // WoW sizes a font by its line, a little smaller than CSS does.
     g.font = `${item.size}px ${face.name}`;
+    g.letterSpacing = "0.7px";
     g.textBaseline = "middle";
     const base = item.tint ?? [1, 1, 1, 1];
     // Pieces with their colour.
@@ -314,8 +375,24 @@ async function paint({ box, items, sources, faces, zoom }) {
   }
 }
 
+// Texts that are hard to read (WCAG asks for 4.5) and texts on top of each other.
+function report(name, texts) {
+  for (const one of texts) {
+    if (one.contrast < 4.5) console.log(`  ${name}: contrast ${one.contrast} "${one.text}" (${one.size}px)`);
+  }
+  texts.forEach((a, i) => {
+    for (const b of texts.slice(i + 1)) {
+      const x = Math.min(a.box[2], b.box[2]) - Math.max(a.box[0], b.box[0]);
+      const y = Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box[1]);
+      if (x > 2 && y > 4) console.log(`  ${name}: "${a.text}" and "${b.text}" overlap by ${x.toFixed(0)}`);
+    }
+  });
+}
+
 const args = process.argv.slice(2);
 const locale = args.includes("--es") ? "esES" : "enUS";
+const hovering = args.includes("--hover");
+const auditing = args.includes("--audit");
 const wanted = args.filter((a) => !a.startsWith("--"));
 const browser = await chromium.launch();
 const page = await browser.newPage();
@@ -325,9 +402,11 @@ for (const name of wanted.length ? wanted : Object.keys(SCENES)) {
   for (const item of scene.items) if (item.file) await image(item.file);
   const sources = Object.fromEntries([...new Set(scene.items.map((i) => i.file).filter(Boolean))].map((f) => [f, images[f]]));
   const faces = Object.entries(fonts).map(([file, font]) => ({ file, ...font }));
-  await page.evaluate(paint, { ...scene, sources, faces, zoom: 1.5 });
+  const texts = await page.evaluate(paint, { ...scene, sources, faces, zoom: 1.5 });
   const url = await page.evaluate(() => document.querySelector("canvas").toDataURL("image/png"));
-  writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(url.split(",")[1], "base64"));
-  console.log(`preview/${name}.png`);
+  const file = hovering ? `${name}-hover` : name;
+  if (auditing) report(file, texts);
+  writeFileSync(path.join(OUT, `${file}.png`), Buffer.from(url.split(",")[1], "base64"));
+  console.log(path.relative(ROOT, path.join(OUT, `${file}.png`)));
 }
 await browser.close();

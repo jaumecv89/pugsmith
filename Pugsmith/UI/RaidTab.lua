@@ -12,8 +12,10 @@ local CLASSES =
   { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 
 local cards, sizes, steppers, toggles, inputs = {}, {}, {}, {}, {}
-local groups, classChips = {}, {}
-local arrange
+local groups, classChips, reachCounts = {}, {}, {}
+local reachTabs
+local hint, rules
+local arrange, lootTabs, softres, lootHelp, rest
 local picked
 
 local function c()
@@ -37,11 +39,28 @@ local function buildCards(parent)
     card.label = ns.Widgets.label(card, 11, c().ink, "strong")
     card.label:SetPoint("BOTTOMLEFT", 8, 7)
     card.label:SetText(raid.short)
+    -- Under the mouse the others light up halfway.
+    card:SetScript("OnEnter", function()
+      if raid.id ~= plan().raid then
+        art:SetAlpha(0.8)
+        card.edge:setColor(c().controlHover)
+      end
+    end)
+    card:SetScript("OnLeave", function()
+      RaidTab.paintCard(raid.id)
+    end)
     card:SetScript("OnClick", function()
       ns.Recruiter.setPlan("raid", raid.id)
     end)
     cards[raid.id] = card
   end
+end
+
+---@param id string
+function RaidTab.paintCard(id)
+  local on = id == plan().raid
+  cards[id].edge:setColor(on and c().zone or c().control)
+  cards[id].art:SetAlpha(on and 1 or 0.45)
 end
 
 local function heading(parent, text, y)
@@ -105,6 +124,53 @@ local function scoreText(value)
   return value == 0 and L["Any"] or value .. "+"
 end
 
+local SYSTEMS = {
+  { value = "softres", label = "Softres" },
+  { value = "msos", label = "MS > OS" },
+  { value = "council", label = "Council" },
+  { value = "free", label = "Free roll" },
+}
+
+local SYSTEM_HELP = {
+  msos = "/roll for main spec, /roll 99 for off spec.",
+  council = "You decide who gets each drop, with Give in the Loot tab.",
+  free = "Everybody rolls once and the highest wins.",
+}
+
+-- Room the options of each system take before the rest of the plan.
+local SYSTEM_HEIGHT = { softres = 122, msos = 60, council = 44, free = 44 }
+
+local function buildSoftres(card)
+  local frame = CreateFrame("Frame", nil, card)
+  frame:SetPoint("TOPLEFT", 0, -300)
+  frame:SetSize(SETUP - 4, SYSTEM_HEIGHT.softres)
+  addInput(frame, "srLink", L["Soft reserve link"], "https://softres.it/raid/…", 16, 0, 214)
+  local text = ns.Widgets.heading(frame, L["Reserves"])
+  text:SetPoint("TOPLEFT", 238, 0)
+  local reserves = ns.Widgets.stepper(frame, {
+    min = 1,
+    max = 6,
+    step = 1,
+    width = 86,
+    get = function()
+      return plan().reserves
+    end,
+    set = function(value)
+      ns.Recruiter.setPlan("reserves", value)
+    end,
+  })
+  reserves:SetPoint("TOPLEFT", 238, -19)
+  steppers[#steppers + 1] = reserves
+  addToggle(frame, "srRepeat", "Post the link in raid chat", 16, -58)
+  ns.Widgets.tip(toggles.srRepeat, function()
+    return string.format(
+      L["Every %d minutes, until you start the loot session. Change it in Settings."],
+      PugsmithDB.settings.linkMinutes
+    )
+  end)
+  return frame
+end
+
 local function buildSetup(parent)
   local card = ns.Widgets.card(parent)
   card:SetPoint("TOPLEFT", 24, 0)
@@ -114,53 +180,60 @@ local function buildSetup(parent)
   heading(card, L["Size"], -116)
   buildSizes(card)
   addStepper(card, "tanks", L["Tanks"], 16, { min = 0, max = 10, step = 1 })
-  addStepper(card, "healers", L["Healers"], 120, { min = 0, max = 15, step = 1 })
+  addStepper(card, "healers", L["Healers"], 121, { min = 0, max = 15, step = 1 })
   addStepper(
     card,
     "minScore",
     L["Minimum GS"],
-    224,
+    226,
     { min = 0, max = 2000, step = 25, format = scoreText }
   )
-  heading(card, L["Loot"], -238)
-  addToggle(card, "softReserve", "Soft reserve", 16, -258)
-  addToggle(card, "msos", "MS > OS", 168, -258)
-  addToggle(card, "plusOne", "+1 per MS item", 16, -286)
-  addToggle(card, "council", "Loot council", 168, -286)
-  addToggle(card, "askAchievement", "Ask for the achievement", 16, -314)
-  addInput(card, "srLink", L["Soft reserve link"], "https://softres.it/raid/…", 16, -350, 220)
-  local text = ns.Widgets.heading(card, L["Reserves"])
-  text:SetPoint("TOPLEFT", 244, -350)
-  local reserves = ns.Widgets.stepper(card, {
-    min = 1,
-    max = 6,
-    step = 1,
-    width = 80,
-    get = function()
-      return plan().reserves
-    end,
-    set = function(value)
-      ns.Recruiter.setPlan("reserves", value)
-    end,
-  })
-  reserves:SetPoint("TOPLEFT", 244, -369)
-  steppers[#steppers + 1] = reserves
+
+  heading(card, L["Loot"], -236)
+  local options = {}
+  for index, system in ipairs(SYSTEMS) do
+    options[index] = { value = system.value, label = L[system.label] }
+  end
+  lootTabs = ns.Widgets.tabs(card, options, function(value)
+    ns.Recruiter.setPlan("loot", value)
+  end, { size = 12, width = 308 })
+  lootTabs:SetPoint("TOPLEFT", 16, -254)
+  softres = buildSoftres(card)
+  lootHelp = ns.Widgets.label(card, 12, c().mute)
+  lootHelp:SetPoint("TOPLEFT", 16, -300)
+  lootHelp:SetWidth(308)
+  lootHelp:SetWordWrap(true)
+  addToggle(card, "plusOne", "+1 per MS item", 16, 0)
+
+  -- What follows moves up when the chosen system has fewer options.
+  rest = CreateFrame("Frame", nil, card)
+  rest:SetSize(SETUP - 4, 140)
   addInput(
-    card,
+    rest,
     "hardReserve",
     L["Hard reserved"],
     L["Nothing. Names of the items, if any"],
     16,
-    -412,
+    0,
     308
   )
-  addInput(card, "startTime", L["Start"], L["When we are full"], 16, -474, 150)
+  addInput(rest, "startTime", L["Start"], L["When we are full"], 16, -58, 150)
+  addToggle(rest, "askAchievement", "Ask for the achievement", 16, -118)
+end
 
-  local rules = ns.Widgets.button(card, L["Tell the raid the rules"], "ghost", function()
-    ns.Chat.group(ns.Recruiter.message("rules"))
-  end)
-  rules:SetPoint("BOTTOMRIGHT", -16, 50)
-  rules:SetWidth(150)
+local function paintLoot()
+  local system = plan().loot
+  local top = -300
+  lootTabs:setValue(system)
+  softres:SetShown(system == "softres")
+  lootHelp:SetShown(system ~= "softres")
+  lootHelp:SetText(L[SYSTEM_HELP[system] or ""])
+  local counts = system == "softres" or system == "msos"
+  toggles.plusOne:SetShown(counts)
+  toggles.plusOne:ClearAllPoints()
+  toggles.plusOne:SetPoint("TOPLEFT", 16, top - (system == "softres" and 84 or 25))
+  rest:ClearAllPoints()
+  rest:SetPoint("TOPLEFT", 0, top - SYSTEM_HEIGHT[system])
 end
 
 -- Swaps two raiders, or moves one to a free place: click one, then the other.
@@ -189,7 +262,8 @@ local function pick(cell)
   RaidTab.refresh()
 end
 
-local NEXT_ROLE = { TANK = "HEALER", HEALER = "DAMAGER", DAMAGER = "TANK" }
+local NEXT_KIND =
+  { TANK = "HEALER", HEALER = "MELEE", MELEE = "RANGED", RANGED = "TANK", DAMAGER = "MELEE" }
 
 local function buildCell(parent, group, slot)
   local cell = CreateFrame("Button", nil, parent)
@@ -210,14 +284,47 @@ local function buildCell(parent, group, slot)
   role.icon:SetPoint("CENTER")
   role:SetScript("OnClick", function()
     if cell.member then
-      PugsmithDB.roles[cell.member.key] = NEXT_ROLE[cell.member.role]
+      PugsmithDB.roles[cell.member.key] = NEXT_KIND[ns.Comp.kind(cell.member)]
       ns.Events.send("ROSTER")
     end
   end)
-  ns.Widgets.tip(role, L["Click: change the role"])
+  ns.Widgets.tip(role, function()
+    local kind = cell.member and ns.Words.role(ns.Comp.kind(cell.member))
+    return kind and kind .. "\n" .. L["Click: change the role"]
+  end)
   cell.role = role
   cell:SetScript("OnClick", function()
     pick(cell)
+  end)
+  cell:SetScript("OnEnter", function()
+    -- The accent is for the one picked, and for where they can go.
+    if picked then
+      cell.edge:setColor(c().zone)
+    elseif cell.member then
+      cell.edge:setColor({ 1, 1, 1, 0.45 })
+    end
+  end)
+  cell:SetScript("OnLeave", function()
+    cell.edge:setColor(cell.edgeColor)
+  end)
+  -- The name in full, and what is known of them.
+  ns.Widgets.tip(cell, function()
+    local member = cell.member
+    if not member then
+      return nil
+    end
+    local applicant = ns.Recruiter.get(member.key)
+    local parts = { ns.Words.class(member.class) }
+    parts[#parts + 1] = member.spec
+    parts[#parts + 1] = applicant and applicant.score and "GS " .. applicant.score or nil
+    parts[#parts + 1] = member.online == false and L["Offline"] or nil
+    local text = member.name .. "\n" .. table.concat(parts, "  ·  ")
+    local record = ns.Players.get(member.key)
+    if record then
+      local mark = ns.Words.mark(record)
+      text = text .. "\n" .. ns.Words.memory(record) .. (mark and "  ·  " .. mark or "")
+    end
+    return text
   end)
   return cell
 end
@@ -226,13 +333,19 @@ local function buildGroups(parent)
   local title = ns.Widgets.label(parent, 15, c().ink, "display")
   title:SetPoint("TOPLEFT", GRID_X, -4)
   title:SetText(L["Groups"])
-  local hint = ns.Widgets.label(parent, 12, c().dim)
+  hint = ns.Widgets.label(parent, 12, c().mute)
   hint:SetPoint("LEFT", title, "RIGHT", 10, -1)
-  hint:SetText(L["Click two raiders to swap them"])
   arrange = ns.Widgets.button(parent, L["Arrange groups"], "ghost", function()
     ns.Recruiter.arrange()
   end)
   arrange:SetPoint("TOPRIGHT", -24, 4)
+  rules = ns.Widgets.button(parent, L["Tell the raid the rules"], "quiet", function()
+    ns.Chat.group(ns.Recruiter.message("rules"))
+  end)
+  rules:SetPoint("RIGHT", arrange, "LEFT", -4, 0)
+  ns.Widgets.tip(rules, function()
+    return ns.Recruiter.message("rules")
+  end)
   ns.Widgets.tip(arrange, L["A healer in every group, tanks and melee first, ranged last."])
   for group = 1, 8 do
     local frame = CreateFrame("Frame", nil, parent)
@@ -254,11 +367,32 @@ local function buildClasses(parent)
   card:SetPoint("BOTTOMLEFT", GRID_X, 24)
   card:SetSize(711, 100)
   local label = ns.Widgets.heading(card, L["Classes"])
-  label:SetPoint("TOPLEFT", 16, -14)
+  label:SetPoint("TOPLEFT", 16, -18)
+  local x = 110
+  for _, kind in ipairs({ "MELEE", "RANGED" }) do
+    local icon = ns.Widgets.roleIcon(card, 14)
+    icon:setRole(kind)
+    icon:SetPoint("TOPLEFT", x, -17)
+    local count = ns.Widgets.label(card, 12, c().ink, "medium")
+    count:SetPoint("LEFT", icon, "RIGHT", 6, 0)
+    reachCounts[kind] = count
+    x = x + 100
+  end
+  reachTabs = ns.Widgets.tabs(card, {
+    { value = "ANY", label = L["Both"] },
+    { value = "MELEE", label = L["Melee"] },
+    { value = "RANGED", label = L["Ranged"] },
+  }, function(value)
+    ns.Recruiter.setPlan("reach", value)
+  end, { size = 12, height = 26, pad = 18 })
+  reachTabs:SetPoint("TOPRIGHT", -10, -10)
+  ns.Widgets.tip(reachTabs, L["The ad asks for them, and the autopilot takes nobody else as DPS."])
+  local wanted = ns.Widgets.heading(card, L["DPS wanted"])
+  wanted:SetPoint("RIGHT", reachTabs, "LEFT", -10, 0)
   for index, class in ipairs(CLASSES) do
     local chip = CreateFrame("Frame", nil, card)
     chip:SetSize(70, 40)
-    chip:SetPoint("TOPLEFT", 16 + (index - 1) * 76, -42)
+    chip:SetPoint("TOPLEFT", 16 + (index - 1) * 76, -49)
     chip.icon = ns.Widgets.classIcon(chip, 34)
     chip.icon:SetPoint("LEFT")
     chip.icon:setClass(class)
@@ -283,21 +417,24 @@ local function paintCell(cell, member, wanted)
   if member then
     local r, g, b = ns.Widgets.classColor(member.class)
     cell.fill:setColor({ r, g, b, isPicked and 0.34 or 0.13 })
-    cell.edge:setColor(isPicked and c().zone or { r, g, b, 0.22 })
+    cell.edgeColor = isPicked and c().zone or { r, g, b, 0.22 }
     cell.icon:setClass(member.class)
     cell.name:SetText(member.name)
     cell.name:SetTextColor(r, g, b)
-    cell.role.icon:setRole(member.role)
-    cell:SetAlpha(member.online == false and 0.45 or 1)
+    local kind = ns.Comp.kind(member)
+    -- Grey: damage, but nobody has said whether melee or ranged.
+    cell.role.icon:setRole(kind, kind == "DAMAGER" and c().mute or nil)
+    cell:SetAlpha(member.online == false and 0.62 or 1)
   else
     cell.fill:setColor({ 1, 1, 1, 0.018 })
-    cell.edge:setColor({ 1, 1, 1, 0.05 })
+    cell.edgeColor = { 1, 1, 1, 0.05 }
     cell.name:SetText("")
     cell:SetAlpha(1)
     if wanted then
       cell.role.icon:setRole(wanted, { 1, 1, 1, 0.2 })
     end
   end
+  cell.edge:setColor(cell.edgeColor)
 end
 
 local function paintGroups()
@@ -312,7 +449,7 @@ local function paintGroups()
   local wanted = {}
   for _, role in ipairs(ns.Comp.ROLES) do
     for _ = 1, needs[role] do
-      wanted[#wanted + 1] = role
+      wanted[#wanted + 1] = role == "DAMAGER" and needs.reach or role
     end
   end
   local shown = math.ceil(plan().size / 5)
@@ -332,10 +469,8 @@ end
 
 function RaidTab.refresh()
   local current = plan()
-  for id, card in pairs(cards) do
-    local on = id == current.raid
-    card.edge:setColor(on and c().zone or c().line)
-    card.art:SetAlpha(on and 1 or 0.45)
+  for id in pairs(cards) do
+    RaidTab.paintCard(id)
   end
   for size, chip in pairs(sizes) do
     chip:setOn(size == current.size)
@@ -349,13 +484,27 @@ function RaidTab.refresh()
   for field, input in pairs(inputs) do
     input:setText(current[field])
   end
+  paintLoot()
   paintGroups()
   arrange:setEnabled(ns.Recruiter.canArrange())
   local counts = ns.Recruiter.counts()
+  local alone = counts.total < 2
+  hint:SetText(
+    picked and string.format(L["Now click where %s goes"], picked.name)
+      or alone and L["Whoever joins appears here"]
+      or L["Click two raiders to swap them"]
+  )
+  hint:SetTextColor(unpack(picked and c().zoneBright or c().mute))
+  rules:SetShown(not alone)
+  reachTabs:setValue(current.reach)
+  for kind, label in pairs(reachCounts) do
+    label:SetText(counts[kind] .. " " .. ns.Words.roles(kind))
+  end
   for class, chip in pairs(classChips) do
     local count = counts.classes[class] or 0
     chip.count:SetText(count)
-    chip:SetAlpha(count == 0 and 0.35 or 1)
+    chip.icon:SetAlpha(count == 0 and 0.35 or 1)
+    chip.count:SetTextColor(unpack(count == 0 and c().dim or c().ink))
   end
 end
 
