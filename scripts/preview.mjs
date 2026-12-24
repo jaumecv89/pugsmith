@@ -27,25 +27,25 @@ const SCENES = {
   hyjal: main("raid", 'ns.Recruiter.setPlan("raid", "hyjal")'),
   "empty-recruit": `ns.MainWindow.open("recruit") stub.tick(2)`,
   "empty-loot": `ns.MainWindow.open("loot") stub.tick(2)`,
-  roll: main("raid", "ns.LootMaster.roll(PugilistDB.session.drops[2].id) stub.tick(8)"),
-  winner: main("raid", "ns.LootMaster.roll(PugilistDB.session.drops[3].id) stub.tick(40)"),
+  roll: main("raid", "ns.LootMaster.roll(PugsmithDB.session.drops[2].id) stub.tick(8)"),
+  winner: main("raid", "ns.LootMaster.roll(PugsmithDB.session.drops[3].id) stub.tick(40)"),
   import: "ns.LootTab.openImport()",
   toast: "ns.Simulator.start() stub.tick(8)",
 };
-const WINDOW = { roll: "PugilistRollWindow", winner: "PugilistRollWindow", import: "PugilistDialog" };
+const WINDOW = { roll: "PugsmithRollWindow", winner: "PugsmithRollWindow", import: "PugsmithDialog" };
 
 const fonts = {};
 const widths = {};
 const FONT_FILES = JSON.parse(
   runLua(`local ns = {} ns.Events={subscribe=function() end}
-  local t = assert(loadfile("Pugilist/UI/Theme.lua"))("Pugilist", ns)
+  local t = assert(loadfile("Pugsmith/UI/Theme.lua"))("Pugsmith", ns)
   local out = {}
   for name, file in pairs(t.fonts) do out[#out+1] = string.format("%q:%q", name, file) end
   return "{" .. table.concat(out, ",") .. "}"`),
 );
-for (const file of Object.values(FONT_FILES).filter((name) => name.includes("Pugilist"))) {
+for (const file of Object.values(FONT_FILES).filter((name) => name.includes("Pugsmith"))) {
   const base = file.split("\\").pop();
-  const buffer = readFileSync(path.join(ROOT, "Pugilist/Media/Fonts", base));
+  const buffer = readFileSync(path.join(ROOT, "Pugsmith/Media/Fonts", base));
   const font = opentype.parse(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.length));
   fonts[file] = { name: base.replace(/\W/g, ""), data: buffer.toString("base64") };
   widths[file] = Array.from({ length: 256 }, (_, code) => font.charToGlyph(String.fromCharCode(code)).advanceWidth / font.unitsPerEm);
@@ -105,7 +105,7 @@ function dump(name, locale) {
   const luaWidths = Object.entries(widths)
     .map(([file, list]) => `[${JSON.stringify(file)}]={${list.map((w) => w.toFixed(4)).join(",")}}`)
     .join(",");
-  const target = name === "toast" ? "nil" : `"${WINDOW[name] ?? "PugilistMainWindow"}"`;
+  const target = name === "toast" ? "nil" : `"${WINDOW[name] ?? "PugsmithMainWindow"}"`;
   return JSON.parse(
     runLua(`
     local real_assert = assert
@@ -122,7 +122,7 @@ function dump(name, locale) {
     stub.locale = "${locale}"
     math.randomseed(7)
     local ns = require("helpers").loadAddon()
-    stub.fire("ADDON_LOADED", "Pugilist")
+    stub.fire("ADDON_LOADED", "Pugsmith")
     stub.fire("PLAYER_LOGIN")
     do ${SCENES[name]} end
     TARGET = ${target}
@@ -134,7 +134,7 @@ const images = {};
 async function image(file) {
   if (images[file] !== undefined) return;
   images[file] = null;
-  if (file.startsWith("Interface\\AddOns\\Pugilist\\Media\\")) {
+  if (file.startsWith("Interface\\AddOns\\Pugsmith\\Media\\")) {
     const local = path.join(ROOT, file.replace("Interface\\AddOns\\", "").replaceAll("\\", "/") + ".tga");
     if (!existsSync(local)) return console.log(`  missing texture ${file}`);
     const data = readFileSync(local);

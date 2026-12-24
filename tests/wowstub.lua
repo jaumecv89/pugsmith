@@ -1,4 +1,4 @@
--- The WoW client as far as Pugilist needs it, for busted and for the preview (scripts/preview.mjs).
+-- The WoW client as far as Pugsmith needs it, for busted and for the preview (scripts/preview.mjs).
 -- Frames remember where they are anchored and what they show, so a window can be drawn from them.
 -- An unknown method is an error: a typo must not pass.
 -- busted gives each spec file its own globals: specs read and write WoW globals through _G.
@@ -24,7 +24,7 @@ function stub.reset()
   stub.moves = {}
   stub.group = { raid = false, lead = true, members = {} }
   stub.finder = { searches = {}, results = {}, listed = false }
-  _G.PugilistDB, _G.PugilistCharDB = nil, nil
+  _G.PugsmithDB, _G.PugsmithCharDB = nil, nil
   _G.SlashCmdList = {}
 end
 

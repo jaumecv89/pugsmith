@@ -1,4 +1,4 @@
-# Pugilist
+# Pugsmith
 
 World of Warcraft: Forever addon (client 1.60.1, Interface 16001) for leading PUG raids: whispers,
 Group Finder, groups, soft reserves and loot. Lua 5.1, no libraries.
@@ -8,8 +8,8 @@ Group Finder, groups, soft reserves and loot. Lua 5.1, no libraries.
 ```bash
 npm test [-- part-of-path]        # specs in tests/, on Lua 5.1 in WebAssembly (CI runs real busted)
 npm run preview [-- raid --es]    # draws the windows to preview/*.png; look at them after UI changes
-luacheck Pugilist tests           # CI
-stylua --check Pugilist tests     # CI
+luacheck Pugsmith tests           # CI
+stylua --check Pugsmith tests     # CI
 scripts/package.sh                # release zip
 ```
 
@@ -23,7 +23,7 @@ scripts/package.sh                # release zip
 | `Core/` | Domain, Adapters | `Recruiter` and `LootMaster` keep the state; events, commands, start |
 | `UI/` | Core, `Widgets`, `Theme` | windows; they draw state and call Core, and decide nothing |
 
-Files share `ns`; load order is `Pugilist.toc`. Modules talk through `ns.Events.send/subscribe`:
+Files share `ns`; load order is `Pugsmith.toc`. Modules talk through `ns.Events.send/subscribe`:
 ROSTER, RECRUIT, READY, FINDER, PLAN, AD, LOOT, ROUND, ITEM_INFO, START.
 
 ## Rules

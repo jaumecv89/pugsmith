@@ -1,0 +1,4 @@
+<Bindings>
+  <Binding name="PUGSMITH_TOGGLE" category="PUGSMITH" header="PUGSMITH">Pugsmith_Toggle()</Binding>
+  <Binding name="PUGSMITH_POST" category="PUGSMITH">Pugsmith_PostAd()</Binding>
+</Bindings>

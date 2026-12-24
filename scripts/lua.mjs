@@ -24,7 +24,7 @@ function io.open(path) return FILES[path] and { close = function() end } or nil 
 function io.popen()
   local names = {}
   for path in pairs(FILES) do
-    if path:find("^Pugilist/.*%.lua$") then names[#names + 1] = path end
+    if path:find("^Pugsmith/.*%.lua$") then names[#names + 1] = path end
   end
   local index = 0
   return { lines = function() return function() index = index + 1 return names[index] end end, close = function() end }
@@ -49,7 +49,7 @@ export function runLua(code, extra = {}) {
   const quote = (text) => `[=====[\n${text}]=====]`;
   run("FILES = {}", "=files");
   const files = Object.fromEntries(
-    [...luaFiles("Pugilist"), ...luaFiles("tests")].map((file) => [
+    [...luaFiles("Pugsmith"), ...luaFiles("tests")].map((file) => [
       file,
       readFileSync(path.join(ROOT, file), "utf8").replaceAll("\r\n", "\n"),
     ]),

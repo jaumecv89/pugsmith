@@ -1,23 +1,13 @@
 // Draws the addon's own icons: the logo and the white line icons the UI tints.
 //   npm run icons
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 import { encodeTga } from "./tga.mjs";
 
-const MEDIA = new URL("../Pugilist/Media/", import.meta.url);
+const MEDIA = new URL("../Pugsmith/Media/", import.meta.url);
 
-// A raised fist, for a pugilist, on the dark tile the windows are made of.
-const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="#0b0d10" stroke="#eef1f5" stroke-width="2.5"/>
-  <g fill="#ff8a7d">
-    <rect x="16" y="15" width="8.6" height="18" rx="4.3"/>
-    <rect x="25.4" y="12.5" width="8.6" height="20" rx="4.3"/>
-    <rect x="34.8" y="13.5" width="8.6" height="19" rx="4.3"/>
-    <rect x="44.2" y="17" width="7.4" height="16" rx="3.7"/>
-  </g>
-  <path d="M16 31h35.6v5.5c0 5-2.600 8.200-6 10.500V53H22.500v-6c-4-2.800-6.500-6.500-6.500-11.500z" fill="#ffc9c1"/>
-  <path d="M14.500 28.500c0-2.300 1.800-4 4.200-4h13.600c2.700 0 4.700 1.900 4.700 4.400s-2 4.400-4.700 4.400H24" fill="#ffc9c1" stroke="#0b0d10" stroke-width="2"/>
-</svg>`;
+// A pug whose forehead mark is a smith's hammer.
+const LOGO = readFileSync(new URL("../docs/logo.svg", import.meta.url), "utf8");
 
 const line = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
   stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -41,4 +31,4 @@ async function save(svg, size, file) {
 
 await save(LOGO, 64, "Logo.tga");
 for (const [name, svg] of Object.entries(ICONS)) await save(svg, 64, `Icons/${name}.tga`);
-await sharp(Buffer.from(LOGO), { density: 600 }).resize(256, 256).png().toFile("docs/logo.png");
+await sharp(Buffer.from(LOGO), { density: 600 }).resize(512, 512).png().toFile("docs/logo.png");

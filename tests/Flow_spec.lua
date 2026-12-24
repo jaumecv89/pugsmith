@@ -8,7 +8,7 @@ describe("flow", function()
     stub = _G.wowstub
     stub.reset()
     ns = helpers.loadAddon()
-    stub.fire("ADDON_LOADED", "Pugilist")
+    stub.fire("ADDON_LOADED", "Pugsmith")
     stub.group.raid = true
     stub.group.members = { { name = "Tester", class = "WARRIOR", group = 1 } }
     stub.fire("GROUP_ROSTER_UPDATE")
@@ -62,7 +62,7 @@ describe("flow", function()
 
   it("leaves alone who is on the never-invite list", function()
     ns.Recruiter.setMode("invite")
-    _G.PugilistDB.avoid.kess = { name = "Kess" }
+    _G.PugsmithDB.avoid.kess = { name = "Kess" }
     whisper("Kess", "mage inv")
     assert.are.equal(0, #stub.chat + #stub.invited)
   end)
@@ -116,12 +116,12 @@ describe("flow", function()
   it("posts the ad in the chosen channels, once per cooldown", function()
     stub.channels = { { id = 1, name = "General" }, { id = 4, name = "LookingForGroup" } }
     assert.are.equal("channel", ns.Recruiter.post())
-    _G.PugilistDB.channels.LookingForGroup = true
+    _G.PugsmithDB.channels.LookingForGroup = true
     assert.is_nil(ns.Recruiter.post())
     assert.are.equal("wait", ns.Recruiter.post())
     assert.are.equal(1, said("CHANNEL"))
     assert.are.equal(4, stub.chat[1].target)
-    stub.tick(_G.PugilistDB.settings.adCooldown)
+    stub.tick(_G.PugsmithDB.settings.adCooldown)
     assert.is_nil(ns.Recruiter.post())
   end)
 
@@ -148,7 +148,7 @@ describe("flow", function()
       join("Mage" .. index, "MAGE")
       stub.group.members[#stub.group.members].group = index < 5 and 1 or 2
     end
-    _G.PugilistDB.roles.mage1, _G.PugilistDB.roles.mage2 = "HEALER", "HEALER"
+    _G.PugsmithDB.roles.mage1, _G.PugsmithDB.roles.mage2 = "HEALER", "HEALER"
     stub.fire("GROUP_ROSTER_UPDATE")
     stub.tick(1)
     ns.Recruiter.arrange()
@@ -200,7 +200,7 @@ describe("flow", function()
     it("refuses a text that is not an export", function()
       assert.is_false(ns.LootMaster.import("hello"))
       assert.is_false(ns.LootMaster.import("{broken"))
-      assert.is_not_nil(_G.PugilistDB.softres)
+      assert.is_not_nil(_G.PugsmithDB.softres)
     end)
   end)
 end)

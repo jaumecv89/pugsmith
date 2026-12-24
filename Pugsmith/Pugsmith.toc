@@ -1,0 +1,61 @@
+## Interface: 16001
+## Title: Pugsmith
+## Notes: Fill, organise and loot PUG raids: autopilot for whispers, Group Finder, groups and soft reserves. Type /pug
+## Notes-esES: Llena, organiza y reparte raids de PUGs: piloto automático de susurros, buscador, grupos y soft reserves. Escribe /pug
+## Author: jaumecv89
+## Version: @project-version@
+## Category: Group Finder
+## IconTexture: Interface\AddOns\Pugsmith\Media\Logo
+## AddonCompartmentFunc: Pugsmith_OnAddonCompartmentClick
+## SavedVariables: PugsmithDB
+## SavedVariablesPerCharacter: PugsmithCharDB
+
+Locales\enUS.lua
+Locales\esES.lua
+Locales\Locale.lua
+
+Core\Events.lua
+
+Domain\Names.lua
+Domain\WhisperParser.lua
+Domain\Comp.lua
+Domain\Templates.lua
+Domain\Applicants.lua
+Domain\Groups.lua
+Domain\Json.lua
+Domain\SoftRes.lua
+Domain\Loot.lua
+Domain\RollText.lua
+
+Data\Raids.lua
+Data\DB.lua
+
+Adapters\Items.lua
+Adapters\Group.lua
+Adapters\Chat.lua
+Core\Recruiter.lua
+Core\LootMaster.lua
+Adapters\Inviter.lua
+Adapters\Finder.lua
+Adapters\Whispers.lua
+Adapters\LootWatch.lua
+Adapters\Tooltip.lua
+Adapters\Simulator.lua
+
+UI\Theme.lua
+UI\Words.lua
+UI\Widgets.lua
+UI\Dialog.lua
+UI\Hero.lua
+UI\MainWindow.lua
+UI\RaidTab.lua
+UI\RecruitTab.lua
+UI\LootTab.lua
+UI\RollWindow.lua
+UI\MessagesTab.lua
+UI\SettingsTab.lua
+UI\Toast.lua
+UI\MinimapButton.lua
+
+Core\Commands.lua
+Core\Init.lua

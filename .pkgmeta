@@ -1,5 +1,5 @@
 # Packaging metadata. scripts/package.sh builds the release zip.
-package-as: Pugilist
+package-as: Pugsmith
 
 ignore:
   - docs

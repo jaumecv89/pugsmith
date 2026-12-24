@@ -9,7 +9,7 @@ import { encodeTga } from "./tga.mjs";
 
 const source = process.argv[2];
 if (!source) throw new Error("Usage: node scripts/make-art.mjs <folder with the source images>");
-const OUT = new URL("../Pugilist/Media/Art/", import.meta.url);
+const OUT = new URL("../Pugsmith/Media/Art/", import.meta.url);
 
 // raid, file, vertical focus (0 top … 1 bottom)
 const RAIDS = [

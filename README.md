@@ -1,10 +1,10 @@
 <p align="center"><img src="docs/logo.png" width="96" alt=""></p>
-<h1 align="center">Pugilist</h1>
+<h1 align="center">Pugsmith</h1>
 <p align="center">Fill, organise and loot PUG raids in <b>World of Warcraft: Forever</b>.</p>
 
 ![The Raid tab](docs/raid.png)
 
-Leading a pickup raid means answering the same whispers for an hour. Pugilist reads them, asks for
+Leading a pickup raid means answering the same whispers for an hour. Pugsmith reads them, asks for
 what is missing, answers the usual questions, invites whoever fits, and keeps the soft reserves and
 the loot of the night in the same window.
 
@@ -12,7 +12,7 @@ the loot of the night in the same window.
 
 **Raid.** Choose Onyxia, Hyjal or Barrow Deeps, the size, tanks and healers, a minimum gear score
 and the loot rules. The eight groups show who is there and which places are free. Click two raiders
-to swap them, or let Pugilist arrange everybody: a healer per group, tanks and melee first.
+to swap them, or let Pugsmith arrange everybody: a healer per group, tanks and melee first.
 
 **Autopilot.** Reads "resto sham 812 gs inv" and knows class, role and gear score, in English and
 Spanish.
@@ -39,7 +39,7 @@ Without reserves it is `/roll` for main spec and `/roll 99` for off spec, with o
 ## Install
 
 1. Press **Code → Download ZIP** and unpack it.
-2. Copy the `Pugilist` folder (the one with `Pugilist.toc` inside) to
+2. Copy the `Pugsmith` folder (the one with `Pugsmith.toc` inside) to
    `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Restart the game and type `/pug`.
 
@@ -56,11 +56,11 @@ Without reserves it is `/roll` for main spec and `/roll 99` for off spec, with o
 
 ## What the game does not allow
 
-- **Channel ads need a click or a key press.** Pugilist cannot post by itself; it counts down and
+- **Channel ads need a click or a key press.** Pugsmith cannot post by itself; it counts down and
   tells you when to press again. There is a key binding for it.
 - **Group Finder searches need a click** too, and addons cannot write a listing's note.
 - **During boss fights** the game hides chat from addons: those whispers are not answered.
-- **Items are traded by you.** Pugilist decides and announces who gets them.
+- **Items are traded by you.** Pugsmith decides and announces who gets them.
 
 This is an early version. Report problems in [Issues](../../issues) with the output of `/pug debug`.
 
@@ -76,5 +76,5 @@ npm run preview      # draws every window to preview/*.png without the game
 
 ## Licence
 
-Free to download and use; see [LICENSE](LICENSE). Raid artwork © Blizzard Entertainment. Pugilist is
+Free to download and use; see [LICENSE](LICENSE). Raid artwork © Blizzard Entertainment. Pugsmith is
 not affiliated with Blizzard Entertainment, softres.it or Gargul.

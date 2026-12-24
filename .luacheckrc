@@ -1,4 +1,4 @@
--- luacheck configuration. Lua 5.1 plus the part of the WoW API Pugilist uses.
+-- luacheck configuration. Lua 5.1 plus the part of the WoW API Pugsmith uses.
 -- Adding a WoW global here is a deliberate act: prefer C_* namespaces (see CLAUDE.md).
 std = "lua51"
 max_line_length = 100
@@ -8,22 +8,22 @@ exclude_files = { ".release/", "node_modules/" }
 -- Unused `self` is normal in WoW script handlers.
 self = false
 
--- Globals Pugilist is allowed to write.
+-- Globals Pugsmith is allowed to write.
 globals = {
-  "PugilistDB",
-  "PugilistCharDB",
-  "SLASH_PUGILIST1",
-  "SLASH_PUGILIST2",
-  "BINDING_HEADER_PUGILIST",
-  "BINDING_NAME_PUGILIST_TOGGLE",
-  "BINDING_NAME_PUGILIST_POST",
+  "PugsmithDB",
+  "PugsmithCharDB",
+  "SLASH_PUGSMITH1",
+  "SLASH_PUGSMITH2",
+  "BINDING_HEADER_PUGSMITH",
+  "BINDING_NAME_PUGSMITH_TOGGLE",
+  "BINDING_NAME_PUGSMITH_POST",
   -- Called by Bindings.xml and by the addon compartment.
-  "Pugilist_Toggle",
-  "Pugilist_PostAd",
-  "Pugilist_OnAddonCompartmentClick",
+  "Pugsmith_Toggle",
+  "Pugsmith_PostAd",
+  "Pugsmith_OnAddonCompartmentClick",
   -- Windows add their names so Escape closes them.
   "UISpecialFrames",
-  SlashCmdList = { fields = { "PUGILIST" } },
+  SlashCmdList = { fields = { "PUGSMITH" } },
 }
 
 read_globals = {
@@ -99,6 +99,6 @@ read_globals = {
 files["tests/"] = { std = "+busted", globals = { "_G" } }
 
 -- One string per line, however long.
-files["Pugilist/Locales/"] = { max_line_length = false }
-files["Pugilist/Domain/Templates.lua"] = { max_line_length = false }
-files["Pugilist/UI/RecruitTab.lua"] = { max_line_length = 140 }
+files["Pugsmith/Locales/"] = { max_line_length = false }
+files["Pugsmith/Domain/Templates.lua"] = { max_line_length = false }
+files["Pugsmith/UI/RecruitTab.lua"] = { max_line_length = 140 }

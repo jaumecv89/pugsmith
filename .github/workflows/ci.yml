@@ -21,7 +21,7 @@ jobs:
           luarocks install luacheck
           luarocks install busted
       - name: Lint
-        run: luacheck Pugilist tests
+        run: luacheck Pugsmith tests
       - name: Test
         run: busted
 
@@ -33,4 +33,4 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           version: 2.7.0
-          args: --check Pugilist tests
+          args: --check Pugsmith tests

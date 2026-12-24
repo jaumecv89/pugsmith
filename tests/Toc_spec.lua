@@ -1,20 +1,20 @@
 local helpers = require("helpers")
 
--- Lists Lua files under Pugilist/ using the shell, since Lua 5.1 has no directory API.
+-- Lists Lua files under Pugsmith/ using the shell, since Lua 5.1 has no directory API.
 local function luaFilesOnDisk()
   local files = {}
-  local pipe = assert(io.popen('find Pugilist -name "*.lua"'))
+  local pipe = assert(io.popen('find Pugsmith -name "*.lua"'))
   for line in pipe:lines() do
-    files[#files + 1] = (line:gsub("^Pugilist/", ""))
+    files[#files + 1] = (line:gsub("^Pugsmith/", ""))
   end
   pipe:close()
   return files
 end
 
-describe("Pugilist.toc", function()
+describe("Pugsmith.toc", function()
   it("lists only files that exist", function()
     for _, file in ipairs(helpers.tocFiles()) do
-      local handle = io.open("Pugilist/" .. file)
+      local handle = io.open("Pugsmith/" .. file)
       assert.is_not_nil(handle, "listed in TOC but missing: " .. file)
       handle:close()
     end

@@ -1,9 +1,9 @@
-// Builds the rounded-corner textures in Pugilist/Media/Textures (uncompressed 32-bit TGA,
+// Builds the rounded-corner textures in Pugsmith/Media/Textures (uncompressed 32-bit TGA,
 // white with antialiased alpha). WoW draws only rectangles: panels, buttons and bars are made of
 // nine slices of these. Run: node scripts/make-textures.mjs
 import { writeFileSync } from "node:fs";
 
-const OUT = new URL("../Pugilist/Media/Textures/", import.meta.url);
+const OUT = new URL("../Pugsmith/Media/Textures/", import.meta.url);
 const SAMPLES = 4;
 
 // Signed distance from a point to a rounded rectangle of size w×h with radius r (negative inside).
