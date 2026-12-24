@@ -38,7 +38,7 @@ Pugsmith covers the same ground, automates what the game allows, and adds the lo
 | Loot system | chosen with the raid: soft reserves, MS > OS, loot council or free roll; messages and the Loot tab follow it | built |
 | Loot | only those who reserved an item can roll for it; otherwise main spec, then off spec, with optional +1; any drop can be given by hand | built |
 | Reserve link | each raid keeps its own; it can repeat in raid chat until the loot session starts | built |
-| Player memory | good players and no-shows are remembered between raids and seen when they whisper or sign up | next |
+| Player memory | good players and no-shows are remembered between raids and seen when they whisper or sign up; the leader marks both, raids together are counted by themselves | built |
 | Messages | every text sent to players can be rewritten, with a preview | built |
 | Test mode | everything can be tried with a made-up raid, sending nothing | built |
 
@@ -58,11 +58,10 @@ Pugsmith covers the same ground, automates what the game allows, and adds the lo
 
 ## Next
 
-1. Player memory.
-2. Check in the game what is listed in [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md). The window and test
+1. Check in the game what is listed in [OPEN-QUESTIONS.md](OPEN-QUESTIONS.md). The window and test
    mode already open there; nothing that acts on the game has been verified.
-3. Lead one real raid with it from start to finish.
-4. First release on CurseForge.
+2. Lead one real raid with it from start to finish.
+3. First release on CurseForge.
 
 ## To decide
 

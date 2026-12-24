@@ -24,6 +24,7 @@ const SCENES = {
   raid: main("raid"),
   recruit: main("recruit", "ns.Finder.search() stub.tick(1)"),
   whispers: main("recruit", 'ns.RecruitTab.setView("whispers", "kess") ns.Recruiter.say("kess", "Hi! We start in ten minutes, are you ready to come with flasks and the key?")'),
+  known: main("recruit", 'ns.RecruitTab.setView("known", "baluarte")'),
   loot: main("loot"),
   reserves: main("loot", 'ns.LootTab.setView("reserves")'),
   given: main("loot", 'ns.LootTab.setView("given")'),

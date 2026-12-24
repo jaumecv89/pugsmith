@@ -92,6 +92,8 @@ function DB.cleanAccount(saved)
   db.channels = tableOr(db.channels)
   -- People not to invite: { [key] = { name, reason } }.
   db.avoid = tableOr(db.avoid)
+  -- Players met: { [key] = record }, see Domain/Memory.
+  db.players = tableOr(db.players)
   -- Roles set by hand in the Raid tab: { [key] = kind }, see Comp.kind.
   db.roles = tableOr(db.roles)
   db.links = tableOr(db.links)

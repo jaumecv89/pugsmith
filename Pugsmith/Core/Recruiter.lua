@@ -205,6 +205,7 @@ local function act(applicant)
     needs = Recruiter.needs(),
     held = ns.Applicants.held(listOf(), time(), applicant),
     mode = mode,
+    caution = ns.Memory.standing(PugsmithDB.players[applicant.key]) < 0,
   })
   local before = applicant.status
   applicant.status = decision.status

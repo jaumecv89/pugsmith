@@ -8,6 +8,7 @@ for _, name in ipairs({
   "Templates",
   "Applicants",
   "Groups",
+  "Memory",
   "FinderList",
 }) do
   helpers.load("Domain/" .. name .. ".lua", ns)
@@ -167,6 +168,32 @@ describe("Templates.usable", function()
         end
       end
     end
+  end)
+end)
+
+describe("Memory", function()
+  local who = { name = "Kess", class = "MAGE", kind = "RANGED" }
+  local DAY = 86400
+
+  it("counts evenings, not sessions or roster changes", function()
+    local record = ns.Memory.new(who)
+    assert.is_true(ns.Memory.met(record, who, 1000, 1000))
+    assert.is_false(ns.Memory.met(record, who, 1000, 1000 + 5 * 3600))
+    assert.is_false(ns.Memory.met(record, who, 20000, 20000))
+    assert.is_true(ns.Memory.met(record, who, DAY, DAY))
+    assert.are.equal(2, record.raids)
+  end)
+
+  it("forgets the oldest without a mark", function()
+    local records =
+      { old = { raids = 1, last = 1, mark = "good" }, plain = { raids = 1, last = 2 } }
+    for index = 1, ns.Memory.MAX - 1 do
+      records["p" .. index] = { raids = 1, last = 10 + index }
+    end
+    ns.Memory.prune(records)
+    assert.is_not_nil(records.old)
+    assert.is_nil(records.plain)
+    assert.is_not_nil(records.p1)
   end)
 end)
 

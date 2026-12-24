@@ -72,6 +72,9 @@ local function sectionOf(player, needs, wanted)
 end
 
 local function byNote(a, b)
+  if a.standing ~= b.standing then
+    return a.standing > b.standing
+  end
   local lowA, lowB = FinderList.tooLow(a), FinderList.tooLow(b)
   if lowA ~= lowB then
     return lowB
@@ -84,12 +87,13 @@ local function byNote(a, b)
 end
 
 ---The rows of the list: a header { header = kind, count } and then its players { player = … },
----those with a note first and those without the level last.
+---good players first, then those with a note, those without the level, and no-shows last.
 ---@param players table[]
 ---@param needs table from Comp.needs
 ---@param wanted string|nil only this kind
+---@param records table<string, table>|nil what is remembered of players, see Memory
 ---@return table[]
-function FinderList.rows(players, needs, wanted)
+function FinderList.rows(players, needs, wanted, records)
   local sections = {}
   for _, section in ipairs(SECTIONS) do
     sections[section] = {}
@@ -97,6 +101,7 @@ function FinderList.rows(players, needs, wanted)
   for _, player in ipairs(players) do
     local section = sectionOf(player, needs, wanted)
     if section then
+      player.standing = ns.Memory.standing(records and records[player.key])
       table.insert(sections[section], player)
     end
   end
@@ -120,6 +125,36 @@ function FinderList.rows(players, needs, wanted)
     end
   end
   return rows
+end
+
+---Who to ask after somebody: the next one below for a role that is missing, or the first one of
+---the list. No-shows and low levels are left for the leader to choose.
+---@param rows table[] from FinderList.rows
+---@param needs table
+---@param after string key of the one just asked
+---@param asked fun(key: string): boolean
+---@return string|nil key
+function FinderList.nextToAsk(rows, needs, after, asked)
+  local first, wantedSection, below
+  for _, row in ipairs(rows) do
+    local player = row.player
+    if row.header then
+      wantedSection = missingOf(row.header, needs) > 0
+    elseif player.key == after then
+      below = true
+    elseif
+      wantedSection
+      and player.standing >= 0
+      and not FinderList.tooLow(player)
+      and not asked(player.key)
+    then
+      if below then
+        return player.key
+      end
+      first = first or player.key
+    end
+  end
+  return first
 end
 
 return FinderList

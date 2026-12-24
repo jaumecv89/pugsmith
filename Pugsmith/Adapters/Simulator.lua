@@ -69,6 +69,17 @@ local FINDER = {
   { "Grillete", "WARLOCK", "Stormwind City", "", false, false, true },
 }
 
+-- Players of other evenings: name, class, kind, raids together, days ago, mark
+local MET = {
+  { "Destello", "PALADIN", "HEALER", 4, 7, "good" },
+  { "Yeshol", "ROGUE", "MELEE", 1, 21, "missed" },
+  { "Mirlo", "HUNTER", "RANGED", 2, 14 },
+  { "Baluarte", "WARRIOR", "TANK", 3, 7, "good" },
+  { "Umbra Vex", "ROGUE", "MELEE", 0, 28, "missed" },
+  { "Murallon", "WARRIOR", "TANK", 5, 7, "good" },
+  { "Vela Clara", "PRIEST", "HEALER", 2, 35 },
+}
+
 -- id, name, icon, who reserved it
 local ITEMS = {
   { 18813, "Ring of Binding", "inv_jewelry_ring_13", { "Murallon", "Zarpa" } },
@@ -273,8 +284,18 @@ ns.Events.subscribe("ROUND", function()
   end
 end)
 
-local KEPT =
-  { "plan", "raidTexts", "session", "softres", "links", "roles", "channels", "templates", "avoid" }
+local KEPT = {
+  "plan",
+  "raidTexts",
+  "session",
+  "softres",
+  "links",
+  "roles",
+  "channels",
+  "templates",
+  "avoid",
+  "players",
+}
 
 function Simulator.start()
   if Simulator.active then
@@ -301,6 +322,17 @@ function Simulator.start()
   db.plan.startTime = "20:00"
   db.links, db.roles, db.templates, db.avoid = {}, {}, {}, {}
   db.channels = { LookingForGroup = true }
+  db.players = {}
+  for _, one in ipairs(MET) do
+    db.players[ns.Names.key(one[1])] = {
+      name = one[1],
+      class = one[2],
+      kind = one[3],
+      raids = one[4],
+      last = time() - one[5] * 86400,
+      mark = one[6],
+    }
+  end
   db.softres = softres()
   db.session = ns.Loot.newSession("onyxia", time())
   local items = {}

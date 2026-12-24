@@ -147,7 +147,8 @@ end
 
 ---Decides what happens to somebody who just whispered.
 ---@param applicant table
----@param context table { plan, needs, held, mode = "off"|"reply"|"invite" }
+---@param context table { plan, needs, held, mode = "off"|"reply"|"invite",
+---caution = true when they failed to come before: the leader decides }
 ---@return table { status, reply, missing, invite }
 function Applicants.decide(applicant, context)
   if applicant.status == "joined" or applicant.status == "dismissed" then
@@ -170,7 +171,7 @@ function Applicants.decide(applicant, context)
   if not hasRoom(applicant, context.needs, context.held) then
     return { status = "waitlist", reply = "full" }
   end
-  if context.mode == "invite" then
+  if context.mode == "invite" and not context.caution then
     return { status = "invited", reply = "invite", invite = true }
   end
   return { status = "ready" }

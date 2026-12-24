@@ -26,6 +26,7 @@ Domain\Json.lua
 Domain\SoftRes.lua
 Domain\Loot.lua
 Domain\RollText.lua
+Domain\Memory.lua
 Domain\FinderList.lua
 
 Data\Raids.lua
@@ -36,6 +37,7 @@ Adapters\Group.lua
 Adapters\Chat.lua
 Core\Recruiter.lua
 Core\LootMaster.lua
+Core\Players.lua
 Adapters\Inviter.lua
 Adapters\Finder.lua
 Adapters\Whispers.lua

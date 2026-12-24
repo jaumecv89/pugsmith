@@ -298,7 +298,13 @@ local function buildCell(parent, group, slot)
     parts[#parts + 1] = member.spec
     parts[#parts + 1] = applicant and applicant.score and "GS " .. applicant.score or nil
     parts[#parts + 1] = member.online == false and L["Offline"] or nil
-    return member.name .. "\n" .. table.concat(parts, "  ·  ")
+    local text = member.name .. "\n" .. table.concat(parts, "  ·  ")
+    local record = ns.Players.get(member.key)
+    if record then
+      local mark = ns.Words.mark(record)
+      text = text .. "\n" .. ns.Words.memory(record) .. (mark and "  ·  " .. mark or "")
+    end
+    return text
   end)
   return cell
 end

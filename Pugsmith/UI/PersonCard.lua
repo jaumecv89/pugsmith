@@ -14,6 +14,7 @@ local BUBBLE_GAP = 8
 local card, content, nobody, icon, name, detail, state
 local invite, ask, dismiss, never
 local note, noteText, talk, silence, input
+local memory, good, missed
 local bubbles = {}
 local current
 local older = 0
@@ -33,15 +34,35 @@ local function playerOf(key)
       return player
     end
   end
+  return ns.Players.asSignedUp(key)
 end
 
 local CAN_INVITE = { ready = true, chat = true, asked = true, waitlist = true, low = true }
 CAN_INVITE.grouped, CAN_INVITE.declined, CAN_INVITE.contacted = true, true, true
 
----@param applicant table|nil nil for somebody only seen in the Group Finder
+---@param key string
+---@return string|nil status nil for somebody only seen in the Group Finder or on another evening
+function PersonCard.status(key)
+  local applicant = ns.Recruiter.get(key)
+  if ns.Group.roster()[key] then
+    return "joined"
+  elseif not applicant or (applicant.status == "chat" and #applicant.messages == 0) then
+    return nil
+  end
+  return applicant.status
+end
+
+---@param key string
 ---@return boolean
-function PersonCard.canInvite(applicant)
-  return applicant == nil or CAN_INVITE[applicant.status] == true
+function PersonCard.canInvite(key)
+  local status = PersonCard.status(key)
+  return status == nil or CAN_INVITE[status] == true
+end
+
+---Asks whoever is on the card and goes to the next one. From a click.
+function PersonCard.ask()
+  ns.Recruiter.contact(playerOf(current))
+  ns.RecruitTab.nextToAsk()
 end
 
 ---What Ask does with the autopilot as it is now.
@@ -63,7 +84,7 @@ function PersonCard.invite(item)
   end
 end
 
----What is known of somebody, from the Group Finder and from their whispers.
+---What is known of somebody, from the Group Finder, their whispers and other evenings.
 ---@param key string
 ---@return table { name, class, spec, score, level, tooLow, style, roles = kinds, zone, atRaid,
 ---note, last }
@@ -172,6 +193,15 @@ local function say(text)
   return ns.Recruiter.say(current, text, player)
 end
 
+local function markButton(text, mark, help)
+  local chip = ns.Widgets.chip(content, text, function()
+    local who = PersonCard.describe(current)
+    ns.Players.mark(current, mark, { name = who.name, class = who.class, kind = who.roles[1] })
+  end)
+  ns.Widgets.tip(chip, help)
+  return chip
+end
+
 local function buildHead()
   icon = ns.Widgets.classIcon(content, 44)
   icon:SetPoint("TOPLEFT", PAD, -PAD)
@@ -188,7 +218,7 @@ local function buildHead()
     PersonCard.invite({ key = current })
   end)
   ask = ns.Widgets.button(content, L["Ask"], "ghost", function()
-    ns.Recruiter.contact(playerOf(current))
+    PersonCard.ask()
   end)
   ns.Widgets.tip(ask, PersonCard.askHelp)
   never = ns.Widgets.button(content, L["Never invite"], "quiet", function()
@@ -203,6 +233,16 @@ local function buildHead()
   local rule = ns.Widgets.rule(content)
   rule:SetPoint("TOPLEFT", PAD, -120)
   rule:SetPoint("TOPRIGHT", -PAD, -120)
+  memory = ns.Widgets.label(content, 12, c().mute, "medium")
+  memory:SetPoint("TOPLEFT", PAD, -138)
+  missed = markButton(
+    L["No-show"],
+    "missed",
+    L["Said they would come and did not. The autopilot never invites them by itself."]
+  )
+  missed:SetPoint("TOPRIGHT", -PAD, -130)
+  good = markButton(L["Good player"], "good", L["Goes first in the Group Finder list."])
+  good:SetPoint("RIGHT", missed, "LEFT", -6, 0)
 end
 
 ---@param parent table
@@ -219,7 +259,7 @@ function PersonCard.build(parent, x, height)
   buildHead()
 
   note = CreateFrame("Frame", nil, content)
-  note:SetPoint("TOPLEFT", PAD, -132)
+  note:SetPoint("TOPLEFT", PAD, -174)
   note:SetWidth(WIDTH - PAD * 2)
   local heading = ns.Widgets.heading(note, L["Their note in the Group Finder"])
   heading:SetPoint("TOPLEFT")
@@ -264,10 +304,10 @@ local function detailText(who)
   return table.concat(parts, "  ·  ")
 end
 
-local function paintActions(applicant, player)
-  local canInvite = PersonCard.canInvite(applicant)
-  local fresh = not applicant or (applicant.status == "chat" and #applicant.messages == 0)
-  local canAsk = player ~= nil and fresh
+local function paintActions(key)
+  local canInvite = PersonCard.canInvite(key)
+  local status = PersonCard.status(key)
+  local canAsk = status == nil and playerOf(key) ~= nil
   invite:SetShown(canInvite)
   ask:SetShown(canAsk)
   -- Somebody unknown is asked first; somebody who answered is invited.
@@ -281,11 +321,15 @@ local function paintActions(applicant, player)
   else
     invite:SetPoint("TOPLEFT", PAD, -78)
   end
-  dismiss:SetShown(applicant ~= nil)
-  state:SetShown(applicant ~= nil and not fresh)
-  if applicant then
-    state:set(ns.Words.status(applicant.status))
+  dismiss:SetShown(ns.Recruiter.get(key) ~= nil and status ~= "joined")
+  state:SetShown(status ~= nil)
+  if status then
+    state:set(ns.Words.status(status))
   end
+  local record = ns.Players.get(key)
+  memory:SetText(ns.Words.memory(record))
+  good:setOn(record ~= nil and record.mark == "good")
+  missed:setOn(record ~= nil and record.mark == "missed")
 end
 
 ---Shows somebody, or nobody.
@@ -308,9 +352,9 @@ function PersonCard.show(key)
   name:SetText(who.name)
   name:SetTextColor(ns.Widgets.classColor(who.class))
   detail:SetText(detailText(who))
-  paintActions(applicant, playerOf(key))
+  paintActions(key)
 
-  local top = 132
+  local top = 174
   note:SetShown(who.note ~= "")
   if who.note ~= "" then
     noteText:SetText(who.note)

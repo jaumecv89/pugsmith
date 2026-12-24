@@ -20,7 +20,7 @@ scripts/package.sh                # release zip
 | `Domain/` | nothing from WoW | pure rules, each with a spec |
 | `Data/` | nothing from WoW | raids, saved variable defaults and cleaning |
 | `Adapters/` | the WoW API | reading the game and acting on it; `Simulator` is test mode |
-| `Core/` | Domain, Adapters | `Recruiter` and `LootMaster` keep the state; events, commands, start |
+| `Core/` | Domain, Adapters | `Recruiter`, `LootMaster` and `Players` keep the state; events, commands, start |
 | `UI/` | Core, `Widgets`, `Theme` | windows; they draw state and call Core, and decide nothing |
 
 Files share `ns`; load order is `Pugsmith.toc`. Modules talk through `ns.Events.send/subscribe`:

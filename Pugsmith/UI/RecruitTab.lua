@@ -1,4 +1,5 @@
--- The Recruit tab: on the left who signed up in the Group Finder, or who whispered; on the right
+-- The Recruit tab: on the left who signed up in the Group Finder, who whispered, or who raided with
+-- the player before; on the right
 -- the chosen person (UI/PersonCard).
 local _, ns = ...
 
@@ -16,6 +17,7 @@ local OLD_SEARCH = 60
 local views, roleTabs, list, empty, searchButton, listButton
 local view, role = "finder", "ALL"
 local chosen
+local items = {}
 local HIDDEN = { joined = true, dismissed = true }
 
 local function c()
@@ -36,10 +38,9 @@ local function paintSide(row)
     end
     return
   end
-  local applicant = item.applicant or ns.Recruiter.get(item.player.key)
-  local status = applicant and applicant.status
-  local fresh = not applicant or (status == "chat" and #applicant.messages == 0)
-  local invitable = ns.PersonCard.canInvite(applicant)
+  local status = ns.PersonCard.status(item.key)
+  local fresh = status == nil
+  local invitable = ns.PersonCard.canInvite(item.key)
   row.ask:SetShown(over and fresh)
   row.invite:SetShown(over and invitable)
   local badge = not fresh and not (over and invitable)
@@ -87,6 +88,8 @@ local function buildRow(row)
     row.roles[index]:SetPoint("LEFT", row.name, "RIGHT", 8 + (index - 1) * 18, 0)
   end
   row.score = ns.Widgets.label(person, 12, c().ink, "medium")
+  row.known = ns.Widgets.label(person, 12, c().dim, "medium")
+  row.known:SetPoint("LEFT", row.score, "RIGHT", 8, 0)
   row.note = ns.Widgets.label(person, 13, c().ink)
   row.note:SetPoint("TOPLEFT", 48, -24)
   row.unread = CreateFrame("Frame", nil, person)
@@ -102,7 +105,7 @@ local function buildRow(row)
   end)
   row.invite:SetPoint("RIGHT", -6, 0)
   row.ask = ns.Widgets.button(row, L["Ask"], "ghost", function()
-    ns.Recruiter.contact(row.item.player)
+    ns.Recruiter.contact(row.item.player or ns.Players.asSignedUp(row.item.key))
   end)
   row.ask:SetPoint("RIGHT", row.invite, "LEFT", -6, 0)
   ns.Widgets.tip(row.ask, ns.PersonCard.askHelp)
@@ -154,6 +157,8 @@ local function paintRow(row, item)
     return
   end
   local who = ns.PersonCard.describe(item.key)
+  local record = ns.Players.get(item.key)
+  local second = view == "known" and ns.Words.memory(record) or who.last
   row.icon:setClass(who.class)
   row.name:SetWidth(0)
   row.name:SetText(who.name)
@@ -161,12 +166,12 @@ local function paintRow(row, item)
   row.name:SetTextColor(ns.Widgets.classColor(who.class))
   row.name:ClearAllPoints()
   -- Without a note the name sits in the middle, so the ones who wrote something stand out.
-  if who.last ~= "" then
+  if second ~= "" then
     row.name:SetPoint("TOPLEFT", 48, -4)
   else
     row.name:SetPoint("LEFT", 48, 0)
   end
-  row.note:SetText(who.last)
+  row.note:SetText(second)
   for index, icon in ipairs(row.roles) do
     icon:SetShown(who.roles[index] ~= nil)
     if who.roles[index] then
@@ -179,12 +184,20 @@ local function paintRow(row, item)
     who.tooLow and string.format(L["Level %d"], who.level) or who.score and "GS " .. who.score or ""
   )
   row.score:SetTextColor(unpack(who.tooLow and c().warn or c().ink))
+  local mark = ns.Words.mark(record)
+  local again = record and record.raids > 0 and view ~= "known"
+  row.known:SetText(mark or again and L["Raided with you"] or "")
+  local standing = ns.Memory.standing(record)
+  row.known:SetTextColor(unpack(standing > 0 and c().good or standing < 0 and c().warn or c().mute))
   -- On the name's line, in what the name leaves free.
-  local taken = 48 + row.name:GetWidth() + 10 + #who.roles * 18 + row.score:GetStringWidth() + 14
+  local taken = 48 + row.name:GetWidth() + 10 + #who.roles * 18 + 22
+  taken = taken + row.score:GetStringWidth() + row.known:GetStringWidth()
+  local free = LEFT - 22 - 12 - taken
   row.zone:ClearAllPoints()
-  row.zone:SetPoint("RIGHT", row, "TOPRIGHT", -12, who.last ~= "" and -13 or -ROW / 2)
-  row.zone:SetWidth(math.max(60, LEFT - 22 - 12 - taken))
-  row.zone:SetText(who.style and who.style .. "  ·  " .. who.zone or who.zone)
+  row.zone:SetPoint("RIGHT", row, "TOPRIGHT", -12, second ~= "" and -13 or -ROW / 2)
+  row.zone:SetWidth(math.max(1, free))
+  local zone = who.style and who.style .. "  ·  " .. who.zone or who.zone
+  row.zone:SetText(free > 50 and zone or "")
   row.zone:SetTextColor(unpack(who.atRaid and c().good or c().dim))
   row.unread:SetShown(item.applicant ~= nil and item.applicant.unread == true)
   row.unread.dot:setColor(c().zone)
@@ -197,6 +210,7 @@ local function buildList(parent)
   views = ns.Widgets.tabs(card, {
     { value = "finder", label = L["Group Finder"] },
     { value = "whispers", label = L["Whispers"] },
+    { value = "known", label = L["Known"] },
   }, function(value)
     RecruitTab.setView(value)
     RecruitTab.refresh()
@@ -228,6 +242,7 @@ local function buildList(parent)
   empty = {
     finder = ns.Widgets.empty(card, "Search"),
     whispers = ns.Widgets.empty(card, "Post"),
+    known = ns.Widgets.empty(card, "Chat"),
   }
   for _, piece in pairs(empty) do
     piece:SetPoint("CENTER", 0, -20)
@@ -252,9 +267,10 @@ local function signedUp()
   return found
 end
 
-local function paintEmpty(finder, shown)
-  empty.finder:SetShown(shown and finder)
-  empty.whispers:SetShown(shown and not finder)
+local function paintEmpty(shown)
+  for name, piece in pairs(empty) do
+    piece:SetShown(shown and name == view)
+  end
   local state = ns.Finder.state
   local title, help = L["Look for players"], L["See who signed up alone for this raid."]
   if state.searching then
@@ -271,6 +287,10 @@ local function paintEmpty(finder, shown)
     L["Post ad"],
     ns.Hero.post
   )
+  empty.known:set(
+    L["Nobody yet"],
+    L["Whoever is in the raid while a loot session is open is remembered here for the next one."]
+  )
 end
 
 local function withCount(text, count)
@@ -278,7 +298,7 @@ local function withCount(text, count)
 end
 
 -- Keeps the chosen person while they are on the list, or takes the first one.
-local function keepChoice(items)
+local function keepChoice()
   local first
   for _, item in ipairs(items) do
     if item.key and item.key == chosen then
@@ -289,23 +309,44 @@ local function keepChoice(items)
   chosen = first
 end
 
+---After asking somebody, chooses the next one for a role that is missing.
+function RecruitTab.nextToAsk()
+  if view ~= "finder" or ns.PersonCard.status(chosen) ~= "contacted" then
+    return
+  end
+  local following = ns.FinderList.nextToAsk(items, ns.Recruiter.needs(), chosen, function(key)
+    return ns.PersonCard.status(key) ~= nil
+  end)
+  if following then
+    choose(following)
+    for index, item in ipairs(items) do
+      if item.key == following then
+        list.reveal(index)
+      end
+    end
+  end
+end
+
 function RecruitTab.refresh()
   local players = signedUp()
+  local known = ns.Players.all()
   local applicants = ns.Applicants.sorted(ns.Recruiter.all(), HIDDEN)
   local finder = view == "finder"
-  local items
+  local wanted = role ~= "ALL" and role or nil
   if finder then
-    items = ns.FinderList.rows(players, ns.Recruiter.needs(), role ~= "ALL" and role or nil)
+    items = ns.FinderList.rows(players, ns.Recruiter.needs(), wanted, PugsmithDB.players)
     for _, item in ipairs(items) do
       item.key = item.player and item.player.key
     end
+  elseif view == "known" then
+    items = ns.Players.all(wanted)
   else
     items = {}
     for index, applicant in ipairs(applicants) do
       items[index] = { key = applicant.key, applicant = applicant }
     end
   end
-  keepChoice(items)
+  keepChoice()
   local current = chosen and ns.Recruiter.get(chosen)
   if current then
     current.unread = nil
@@ -313,23 +354,24 @@ function RecruitTab.refresh()
 
   views:setLabel("finder", withCount(L["Group Finder"], #players))
   views:setLabel("whispers", withCount(L["Whispers"], #applicants))
+  views:setLabel("known", withCount(L["Known"], #known))
   views:setValue(view)
   roleTabs:setValue(role)
-  roleTabs:SetShown(finder)
+  roleTabs:SetShown(view ~= "whispers")
   searchButton:SetShown(finder and #items > 0)
   searchButton:setEnabled(not ns.Finder.state.searching)
   listButton:SetShown(finder)
   listButton:setText(ns.Finder.listed() and L["Take the listing down"] or L["List the raid"])
-  local top = finder and 86 or 54
+  local top = view ~= "whispers" and 86 or 54
   list:ClearAllPoints()
   list:SetPoint("TOPLEFT", 6, -top)
   list:SetSize(LEFT - 12, HEIGHT - top - 6)
   list:setItems(items)
-  paintEmpty(finder, #items == 0)
+  paintEmpty(#items == 0)
   ns.PersonCard.show(chosen)
 end
 
----@param value string "finder" or "whispers"
+---@param value string "finder", "whispers" or "known"
 ---@param key string|nil the person to show
 function RecruitTab.setView(value, key)
   view, chosen = value, key

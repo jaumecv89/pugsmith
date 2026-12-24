@@ -1044,6 +1044,17 @@ function Widgets.list(parent, rowHeight, create, paint)
     offset = 0
   end
 
+  ---Scrolls just enough to show an item.
+  function frame.reveal(index)
+    local count = visible()
+    if index <= offset then
+      offset = index - 1
+    elseif index > offset + count then
+      offset = index - count
+    end
+    draw()
+  end
+
   local function cursor()
     local _, y = GetCursorPosition()
     return y / frame:GetEffectiveScale()

@@ -15,7 +15,7 @@ end
 
 local function build()
   frame = CreateFrame("Button", nil, UIParent)
-  frame:SetSize(400, 62)
+  frame:SetSize(460, 62)
   frame:SetPoint("TOP", 0, -120)
   frame:SetFrameStrata("DIALOG")
   ns.Widgets.round(frame, 12, c().glass, "fill", "BACKGROUND", -7)
@@ -24,10 +24,10 @@ local function build()
   frame.icon:SetPoint("LEFT", 12, 0)
   frame.name = ns.Widgets.label(frame, 15, c().ink, "strong")
   frame.name:SetPoint("TOPLEFT", 62, -12)
-  frame.name:SetWidth(200)
+  frame.name:SetWidth(260)
   frame.detail = ns.Widgets.label(frame, 12, c().mute)
   frame.detail:SetPoint("TOPLEFT", 62, -34)
-  frame.detail:SetWidth(200)
+  frame.detail:SetWidth(260)
   frame.close = ns.Widgets.closeButton(frame, function()
     frame:Hide()
   end)
@@ -63,6 +63,7 @@ function Toast.show(someone)
   if someone.score then
     parts[#parts + 1] = "GS " .. someone.score
   end
+  parts[#parts + 1] = ns.Words.mark(ns.Players.get(someone.key))
   frame.detail:SetText(table.concat(parts, "  ·  "))
   frame:Show()
 end

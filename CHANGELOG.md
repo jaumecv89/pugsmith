@@ -12,6 +12,9 @@
   autopilot can look for only one of them.
 - A Pugsmith tab on the side of the game's Group Finder window, and a card beside it with the note
   to type, the playstyle, the button that lists the raid and what the listing says now.
+- Players are remembered: raids together, good players and no-shows, in the new Known list and
+  wherever they show up again. The autopilot never invites a no-show by itself.
+- Ask moves on to the next player for a role you are missing.
 - A button to leave test mode at the top of the window.
 - Raids are listed in the Group Finder with a playstyle, which the game now requires.
 - The Loot tab shows who has received what tonight, and so does the window to give a drop, which

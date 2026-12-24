@@ -111,6 +111,28 @@ function Words.items(count)
   return count == 1 and L["1 item"] or string.format(L["%d items"], count)
 end
 
+---@param record table|nil from Domain/Memory
+---@return string "3 raids together  ·  7 days ago"
+function Words.memory(record)
+  if not record or record.raids == 0 then
+    return L["You have not raided together yet"]
+  end
+  local text = record.raids == 1 and L["1 raid together"]
+    or string.format(L["%d raids together"], record.raids)
+  local days = math.floor((time() - (record.last or time())) / 86400)
+  local when = days < 1 and L["today"]
+    or days == 1 and L["yesterday"]
+    or string.format(L["%d days ago"], days)
+  return text .. "  ·  " .. when
+end
+
+---@param record table|nil
+---@return string|nil "Good player" or "No-show"
+function Words.mark(record)
+  local mark = record and record.mark
+  return mark == "good" and L["Good player"] or mark == "missed" and L["No-show"] or nil
+end
+
 ---"5 min" or "1 h 5 min".
 ---@param seconds number
 ---@return string

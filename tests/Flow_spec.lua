@@ -162,6 +162,55 @@ describe("flow", function()
     assert.is_nil(ns.Recruiter.get("mirlo").score)
   end)
 
+  it("remembers who raided, once per session, and never the player", function()
+    join("Kess", "MAGE")
+    assert.is_nil(ns.Players.get("kess"))
+    ns.LootMaster.startSession()
+    stub.fire("GROUP_ROSTER_UPDATE")
+    join("Farol", "DRUID")
+    assert.are.equal(1, ns.Players.get("kess").raids)
+    assert.are.equal(1, ns.Players.get("farol").raids)
+    assert.is_nil(ns.Players.get("tester"))
+    ns.LootMaster.endSession()
+    ns.LootMaster.startSession()
+    assert.are.equal(1, ns.Players.get("kess").raids)
+  end)
+
+  it("leaves a no-show for the leader to invite", function()
+    ns.Players.mark("kess", "missed", { name = "Kess", class = "MAGE", kind = "RANGED" })
+    ns.Recruiter.setMode("invite")
+    whisper("Kess", "mage inv")
+    assert.are.equal(0, #stub.invited)
+    assert.are.equal("ready", ns.Recruiter.get("kess").status)
+    ns.Players.mark("kess", "missed")
+    assert.is_nil(ns.Players.get("kess"))
+  end)
+
+  it("asks one player after another", function()
+    local function signed(name)
+      return {
+        leaderName = name,
+        numMembers = 1,
+        comment = "",
+        player = { classFilename = "HUNTER", level = 60, lfgRoles = { dps = true } },
+      }
+    end
+    stub.finder.results = { signed("Ana"), signed("Bea"), signed("Cid"), signed("Dan") }
+    ns.Players.mark("cid", "missed", { name = "Cid", class = "HUNTER", kind = "RANGED" })
+    ns.MainWindow.open("recruit")
+    ns.Finder.search()
+    stub.fire("LFG_LIST_SEARCH_RESULTS_RECEIVED")
+    ns.RecruitTab.setView("finder", "ana")
+    ns.RecruitTab.refresh()
+    for _ = 1, 3 do
+      ns.PersonCard.ask()
+      stub.tick(1)
+    end
+    assert.are.equal(3, said("WHISPER"))
+    assert.are.equal("contacted", ns.Recruiter.get("dan").status)
+    assert.is_nil(ns.Recruiter.get("cid"))
+  end)
+
   it("keeps both sides of a conversation", function()
     whisper("Kess", "hello")
     assert.is_true(ns.Recruiter.say("kess", " hi, spec? "))
